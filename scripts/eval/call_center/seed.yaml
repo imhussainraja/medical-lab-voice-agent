@@ -1,0 +1,94 @@
+# Call_Center_Bot_Test_Cases.md, "Seed data": what the lab system holds for run_cases.py, in memory
+# (adapters/memory/patients.py and requests.py). The tests and doctors are in the database cll_testcases
+# (fixtures.py). Test ids are that database's: CBC 1, LFT 2, Lipid Profile 3, HbA1c 4.
+
+patients:
+  # Mobile A
+  "03001234567":
+    - {first_name: Ali, last_name: Raza, sex: 1, age_sex: "35 Y(s)/ Male "}
+    - {first_name: Ayesha, last_name: Raza, sex: 2, age_sex: "30 Y(s)/ Female "}
+    - {first_name: Ali, last_name: Hassan, sex: 1, age_sex: "60 Y(s)/ Male "}
+    - {first_name: Fatima, last_name: Bibi, sex: 2, age_sex: "72 Y(s)/ Female "}
+  # Mobile B 03219876543: no patients, no addresses
+
+addresses:
+  "03001234567":
+    # A1: Fleet's free times are given at it, so it has a map position
+    - {id: 1, address: "House 12, Street 4, Johar Town, Lahore", landmark: "Emporium Mall", latitude: 31.4697, longitude: 74.2728}
+    - {id: 2, address: "Flat 3, Block C, Model Town", latitude: 31.4834, longitude: 74.3263}
+
+# At A1 tomorrow (the same at any address with a map position, any day)
+free_times: ["09:00", "10:00", "11:30", "13:00"]
+
+bookings:
+  fixture:
+    - reference: HS-1001
+      workflow: home_sampling
+      data:
+        phone: "03001234567"
+        patient: Ali Raza
+        patient_details: registered
+        address: {id: 1, text: "House 12, Street 4, Johar Town, Lahore", landmark: "Emporium Mall"}
+        tests: [{id: '["1"]', name: CBC, rate: "1,200", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        day: "+1"
+        time: {id: 2, text: "10:00 AM"}
+        payment: cash
+        remark: null
+        confirmed: haan
+    - reference: HS-1002
+      workflow: home_sampling
+      data:
+        phone: "03001234567"
+        patient: Ali Raza
+        patient_details: registered
+        address: {id: 1, text: "House 12, Street 4, Johar Town, Lahore", landmark: "Emporium Mall"}
+        tests: [{id: '["2"]', name: LFT, rate: "2,500", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        day: "+2"
+        time: {id: 1, text: "9:00 AM"}
+        payment: cash
+        remark: null
+        confirmed: haan
+    - reference: HS-1003  # today, 1 hour from now: not changeable
+      workflow: home_sampling
+      data:
+        phone: "03001234567"
+        patient: Ayesha Raza
+        patient_details: registered
+        address: {id: 1, text: "House 12, Street 4, Johar Town, Lahore", landmark: "Emporium Mall"}
+        tests: [{id: '["3"]', name: Lipid Profile, rate: "3,000", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        time: "+1h"
+        payment: cash
+        remark: null
+        confirmed: haan
+    - reference: HS-1004  # yesterday: past
+      workflow: home_sampling
+      data:
+        phone: "03001234567"
+        patient: Fatima Bibi
+        patient_details: registered
+        address: {id: 2, text: "Flat 3, Block C, Model Town"}
+        tests: [{id: '["4"]', name: HbA1c, rate: "2,200", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        day: "-1"
+        time: {id: 2, text: "10:00 AM"}
+        payment: cash
+        remark: null
+        confirmed: haan
+    - reference: HS-1005  # next week, cancelled
+      workflow: home_sampling
+      status: cancelled
+      data:
+        phone: "03001234567"
+        patient: Ali Hassan
+        patient_details: registered
+        address: {id: 1, text: "House 12, Street 4, Johar Town, Lahore", landmark: "Emporium Mall"}
+        tests: [{id: '["1"]', name: CBC, rate: "1,200", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        day: "+7"
+        time: {id: 2, text: "10:00 AM"}
+        payment: cash
+        remark: null
+        confirmed: haan

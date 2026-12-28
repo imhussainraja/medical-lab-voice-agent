@@ -1,0 +1,120 @@
+[project]
+name = "cll-bot"
+version = "0.1.0"
+description = "Urdu / Roman Urdu voice bot for Anonymous Lab's call center"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.9",
+    "pyyaml>=6",
+    "python-dotenv>=1",
+]
+
+# Each adapter's vendor libraries are optional, so a module can be dropped or replaced
+# without touching the others. Install only what a deployment uses.
+[project.optional-dependencies]
+livekit = ["livekit-agents~=1.8.10", "livekit-plugins-silero~=1.8.10", "livekit-api~=1.2.2"]
+websocket = ["websockets>=16"]
+postgres = ["asyncpg~=0.32"]
+rag = ["cll-bot[postgres]", "pgvector"]
+fleet = ["httpx>=0.28"]
+# LiveKit Agents examples behind the Conversation port: an LLM on an OpenAI-compatible server drives the call
+agents = ["livekit-agents~=1.8.10", "livekit-plugins-openai~=1.8.10", "openai>=1.0", "httpx>=0.28"]
+api = ["fastapi", "uvicorn"]
+voice = ["cll-bot[livekit,websocket,agents]"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "import-linter>=2", "ruff>=0.6", "huggingface_hub>=1.0"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"cll_bot.adapters.postgres" = ["migrations/*.sql"]
+"cll_bot.adapters.livekit_agents" = ["*/*.yaml"]
+"cll_bot.apps" = ["chat_ui/*.html", "chat_ui/*.css", "chat_ui/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]  # shared test helpers (tests/rows.py)
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test fixtures mirror the source data, which uses en dashes ("08:00 PM – 10:00 PM").
+"tests/**" = ["RUF001"]
+# The Urdu sentences the bot says end with the Urdu full stop ("۔").
+"src/cll_bot/adapters/livekit_agents/cll/prompts/*.py" = ["RUF001"]
+# The call-center test cases keep the file's own spelling (en dashes) and the bot's Urdu replies.
+"scripts/eval/call_center/*.py" = ["RUF001"]
+# The fixture's doctors, one row of the file per line.
+"scripts/eval/call_center/fixtures.py" = ["E501"]
+# The TTS check speaks an Urdu sentence, as the bot does.
+"scripts/ping_endpoints.py" = ["RUF001"]
+# Urdu clause marks and words the spoken text is checked for
+"src/cll_bot/core/text.py" = ["RUF001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cll_bot"]
+
+# Module independence, checked with `lint-imports`
+[tool.importlinter]
+root_package = "cll_bot"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Core imports nothing from the rest of the project"
+type = "forbidden"
+source_modules = ["cll_bot.core"]
+forbidden_modules = ["cll_bot.adapters", "cll_bot.config", "cll_bot.apps", "livekit", "asyncpg", "httpx", "fastapi"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters are independent of each other"
+type = "independence"
+modules = [
+    "cll_bot.adapters.livekit",
+    "cll_bot.adapters.stt_qwen_asr",
+    "cll_bot.adapters.tts_omnivoice",
+    "cll_bot.adapters.tts_zonos",
+    "cll_bot.adapters.livekit_agents",
+    "cll_bot.adapters.jev",
+    "cll_bot.adapters.postgres",
+    "cll_bot.adapters.pgvector_rag",
+    "cll_bot.adapters.fleet",
+    "cll_bot.adapters.jsonl",
+    "cll_bot.adapters.memory",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not import the wiring or the apps"
+type = "forbidden"
+source_modules = ["cll_bot.adapters"]
+forbidden_modules = ["cll_bot.apps", "cll_bot.config"]
+
+[[tool.importlinter.contracts]]
+name = "Ingest parsers depend only on core"
+type = "forbidden"
+source_modules = ["cll_bot.ingest"]
+forbidden_modules = ["cll_bot.adapters", "cll_bot.config", "cll_bot.apps"]
+
+[[tool.importlinter.contracts]]
+name = "Shared adapter helpers stay vendor- and adapter-neutral"
+type = "forbidden"
+source_modules = ["cll_bot.adapters._common"]
+forbidden_modules = [
+    "cll_bot.adapters.livekit",
+    "cll_bot.adapters.stt_qwen_asr",
+    "cll_bot.adapters.tts_omnivoice",
+    "cll_bot.adapters.tts_zonos",
+    "cll_bot.adapters.memory",
+    "cll_bot.adapters.livekit_agents",
+    "livekit",
+]

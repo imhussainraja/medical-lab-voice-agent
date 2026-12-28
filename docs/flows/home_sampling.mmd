@@ -1,0 +1,82 @@
+---
+title: Home Sampling · Unified Bot Conversation Flow (CLL's design, with the bot's tools and data)
+---
+%% CLL's home sampling diagram (picture given by the user on 2026-11-30), drawn in the style of the
+%% user's sample (each box: what happens, then the bot's tools or data; side notes; colours by kind).
+%% The tools and data are the bot's at commit 4a18e4f. Grey dashed boxes are not built yet.
+%% Today's bot asks in another order: tests, number, patient, address, day, time, read-back.
+%% Open in https://mermaid.live to see the picture.
+
+flowchart TD
+    start((Start)) --> greet["<b>Bot greets patient and identifies Home Sampling request</b><br/><small>fixed Urdu welcome · <code>start_home_sampling</code></small>"]
+    greet --> verify["<b>Verify registered mobile number and service address</b><br/><small><code>record_phone</code> · <code>choose_saved_address</code> · <code>record_new_address</code></small>"]
+    verify --> onnumber["<b>Load patients and saved addresses on the number</b><br/><small>Postgres <code>patients</code>, <code>patient_addresses</code></small>"]
+    onnumber --> verified{"Details verified?"}
+    verified -->|Yes| tests["<b>Ask for test name(s) and retrieve test details</b><br/><small><code>add_tests</code></small>"]
+    verified -->|No| reconfirm["<b>Reconfirm / update mobile number and address</b><br/><small><code>change_detail</code> · not a mobile: asked again</small>"]
+    reconfirm -.-> verify
+
+    tests --> testlist["<b>Look the test up in the test list</b><br/><small>Postgres <code>test</code>: name, synonyms, rate, fasting, <code>can_add</code></small>"]
+    testlist --> identified{"Test(s) identified<br/>and suitable?"}
+    identified -->|Yes| fee["<b>Share standard fee and check applicable discount / card</b><br/><small>rate from the test list · discount: not built</small>"]
+    identified -->|No / unclear| clarify["<b>Ask patient to clarify test;<br/>explain preparation / fasting requirements</b><br/><small><code>add_tests</code> asks which one · <code>test_info</code></small>"]
+    clarify -.-> tests
+
+    fee --> discount{"Discount<br/>applicable?"}
+    discount -->|Yes| amount["<b>Calculate and share final payable amount</b><br/><small>not built</small>"]
+    discount -->|No: standard fee| amount
+    amount --> kind{"New booking or<br/>add test to existing booking?"}
+    kind -->|Add test| existing["<b>Retrieve existing booking and status;<br/>check if modification is allowed</b><br/><small>not built: needs the booking's status (Fleet)</small>"]
+    kind -->|New booking| details
+    existing --> open{"Booking open for<br/>modification?"}
+    open -->|No: completed / dispatched| fallback["<b>Proceed with new home sampling booking<br/>if modification is not allowed</b><br/><small>not built</small>"]
+    open -->|Yes| details
+    fallback --> details
+
+    details["<b>Collect booking details: patient name, contact number,<br/>full address and preferred date/time</b><br/><small><code>record_patient</code> · <code>record_new_patient</code> · <code>choose_day</code> · <code>choose_time</code></small>"]
+    details --> visits{"Multiple tests / visits<br/>at different times?"}
+    visits -->|Yes| slots["<b>Check test timing and slot availability;<br/>arrange separate slots (e.g. fasting morning)</b><br/><small>not built</small>"]
+    visits -->|No| freetimes["<b>Free visit times at the address</b><br/><small>Fleet <code>GET /Comunication/timeslots/</code></small>"]
+    slots --> freetimes
+    freetimes --> serviceable{"Address serviceable<br/>and slot available?"}
+    serviceable -->|No| alternate["<b>Offer alternate time slots / nearby service;<br/>if unavailable, explain limitation</b><br/><small><code>choose_time</code> gives the 2 nearest free times · nearby service: not built</small>"]
+    serviceable -->|Yes| summary["<b>Share booking summary: tests, visit time(s), address and charges</b><br/><small>read-back: tests, total, day, time (no address yet)</small>"]
+    alternate -. Choose alternate .-> slots
+    alternate -->|No suitable option| close
+
+    summary --> confirms{"Patient confirms<br/>booking?"}
+    confirms -->|Yes: confirm_booking| payment["<b>Ask preferred payment method: Card or Cash on Delivery</b><br/><small>not built</small>"]
+    confirms -->|No| correct["<b>Allow patient to correct details or select another slot</b><br/><small><code>change_detail</code></small>"]
+    correct -.-> details
+    payment -->|Card| card{"Card payment<br/>successful?"}
+    payment -->|Cash| create
+    card -->|Yes| create["<b>Create / update home sampling request in system and confirm booking</b><br/><small>Postgres <code>workflow_requests</code> · reference number told · not in Fleet yet</small>"]
+    card -->|Failed| cod["<b>Offer Cash on Delivery</b><br/><small>not built</small>"]
+    cod --> create
+    create --> close["<b>Ask if further assistance is required;<br/>close call and capture patient remark</b><br/><small>'anything else?' · <code>end_call</code> · remark: not built</small>"]
+    close --> stop((End))
+
+    subgraph notes ["Notes"]
+        direction TB
+        always["<b>Always offered</b><br/><small><code>test_info</code> · <code>start_doctor_appointment</code> · <code>transfer_to_human</code> · <code>end_call</code><br/><code>change_detail</code> once an answer is given · <code>add_tests</code> once a test is chosen</small>"]
+        checked["<b>Every value is checked in code</b><br/><small>A test must be in the test list and collected at home.<br/>The number must be a mobile. The day must be in the next 7 days,<br/>the time one of Fleet's free times.</small>"]
+        switching["<b>Switching</b><br/><small>A doctor appointment asked mid-way keeps this booking half done;<br/>it is offered back when the other one is done.</small>"]
+        errors["<b>Errors</b><br/><small>Time not free: the 2 nearest free times.<br/>Fleet down, or a new address (no map position): the team fixes the time.<br/>Saved addresses: tried twice. LLM fails: a short apology.</small>"]
+        colours["<b>Colours</b><br/><small>green: bot step · blue: data · purple: question<br/>yellow: change or fall back · grey dashed: not built yet</small>"]
+    end
+
+    classDef step fill:#d5e8d4,stroke:#82b366,color:#111
+    classDef data fill:#dae8fc,stroke:#6c8ebf,color:#111
+    classDef decide fill:#e1d5e7,stroke:#9673a6,color:#111
+    classDef change fill:#fff2cc,stroke:#d6b656,color:#111
+    classDef done fill:#d5e8d4,stroke:#2e7d32,stroke-width:2px,color:#111
+    classDef notbuilt fill:#f5f5f5,stroke:#999999,stroke-dasharray:5 5,color:#555
+    classDef note fill:#dae8fc,stroke:#dae8fc,color:#111
+    class greet,verify,tests,fee,details,summary step
+    class onnumber,testlist,freetimes,create data
+    class verified,identified,serviceable,confirms decide
+    class reconfirm,clarify,alternate,correct change
+    class close done
+    class amount,existing,fallback,slots,payment,cod,discount,kind,open,visits,card notbuilt
+    class always,checked,switching,errors,colours note
+    style notes fill:#ffffff,stroke:#cccccc

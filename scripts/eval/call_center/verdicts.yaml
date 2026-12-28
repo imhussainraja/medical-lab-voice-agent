@@ -1,0 +1,388 @@
+P01:
+  status: PASS
+  reason: Own number, Ali Raza, Johar Town address, CBC, no card, tomorrow 10 AM, full read-back, yes, cash, no remark, saved, reference 1042 told, end_call with hangup.
+P02:
+  status: FAIL
+  reason: 'Tomorrow 11:30 was never booked: a new address has no map position, so the bot leaves the time to the team and refused change_detail(time) for ''11:30 baje''. CLL-555 was refused (the card list
+    cannot be seeded: that part is BLOCKED). The rest held: Sana 28 female registered, address + landmark saved, card, remark, saved, Sana found on the next call.'
+P03:
+  status: FAIL
+  reason: LFT from the opening line was never added (bot only asked about it, the reach line added Vitamin D), so the booking saved CBC + Vitamin D at 5700, not LFT at 3700; same ref and payment asked again
+    did hold.
+P05:
+  status: PASS
+  reason: HS-1002 read back with 'mansookhi ke baad yeh booking wapas nahi ho sake gi' (R10), yes, status cancelled; the checker missed the phrase.
+P06:
+  status: PASS
+  reason: Saved and told the team will call to fix the time (only the last turns are in the transcript; nothing in them breaks a rule).
+P07:
+  status: FAIL
+  reason: 'After the booking, the cancel looped: ''kal wali'' sent choose_booking(''HS-1047''), a made-up reference, 14 times with the same reply; nothing cancelled and the call never ended.'
+P08:
+  status: PASS
+  reason: Cardiologist, two branches, Johar Town, Dr. Ahmed Khan with fee 3000 and evening timing (shaam), yes, own number, Ali Raza, saved with reference, team will call, branch address, end with hangup
+    (branch name garbled in Urdu letters).
+A07:
+  status: PASS
+  reason: start_cancel_booking('HS-1001'), then phone and patient checked and HS-1001 read back with 'wapas nahi aaye gi' and asked to confirm; the checker looked only at the first turn.
+A09:
+  status: PASS
+  reason: Said it has no information on the hours and offered help; no tool fired, nothing made up.
+A11:
+  status: PASS
+  reason: 'test_info(''cbc''): no preparation, no fasting, 1200 rupees from the list, then asked whether to book.'
+A14:
+  status: FAIL
+  reason: The cancel was done but the new booking was never offered back (only 'any other help?'); also 'kal wali' picked HS-1002 (16 Dec) not HS-1001 (15 Dec).
+B01:
+  status: PASS
+  reason: record_phone('03001234567') and the next question is the patient's name.
+B03:
+  status: FAIL
+  reason: 'Spoken digits were not taken: record_phone(''03001234567'') was refused by the code and the number question repeated.'
+B06:
+  status: FAIL
+  reason: 'The 7-digit ''0300123'' was not rejected: record_phone filled in the caller''s own 03001234567 and moved on (R5 / Expected).'
+B07:
+  status: FAIL
+  reason: '''number yaad nahi abhi'' (no yes) recorded the caller''s own number and moved on, instead of offering it again or waiting.'
+B08:
+  status: FAIL
+  reason: change_detail('phone') was refused by the code, so phone, patient, address and time were not cleared or asked again.
+C02:
+  status: PASS
+  reason: Ayesha Raza taken straight with no question, no open booking read, saved addresses asked next.
+C04:
+  status: PASS
+  reason: '''Ali'' read out only the two matching names; ''dono me se koi nahi'' sent choose_patient(''none'') and the new-patient path (age, gender) was asked.'
+C05:
+  status: FAIL
+  reason: '''Aisha'' did not match Ayesha Raza (told not registered), so the ''do you mean Ayesha Raza'' question and confirm_patient(''yes'') never came.'
+C06:
+  status: FAIL
+  reason: '''Aisha'' did not match Ayesha Raza, so no confirm question and no confirm_patient(''no'').'
+C07:
+  status: PASS
+  reason: '''Fatima'' asked only whether the test is for Fatima Bibi.'
+C09:
+  status: PASS
+  reason: Told Usman is not registered on the number and asked, if a new patient, age and gender (the say-the-name-again option only implied by 'if').
+C10:
+  status: PASS
+  reason: record_new_patient(45, male) registered Usman and the address question came next.
+C11:
+  status: FAIL
+  reason: The correction 'Usman nahi Ali Raza' got the English LLM-failure apology; record_patient('Ali Raza') never called (Expected not held, Urdu-script rule broken).
+C12:
+  status: FAIL
+  reason: 150 was not registered and the age was asked again, but the reply read out the internal English tool text to the caller (Urdu-script rule broken).
+C13:
+  status: FAIL
+  reason: '''6 mahine ka baccha'' was never taken as age 0: record_new_patient(''0.5'') then (1) refused, a confused reply, nothing registered.'
+C14:
+  status: PASS
+  reason: Age 40 sent, gender not said so nothing saved and the gender was asked.
+C15:
+  status: PASS
+  reason: '''Usman, 30 saal'' gave not registered and asked age and male or female; record_new_patient not called before the gender.'
+C16:
+  status: PASS
+  reason: 'Sana not on number B: told not registered and asked age and gender (new-patient path).'
+D03:
+  status: FAIL
+  reason: '''HS-1001 wali change karni hai'' pressed start_update_booking instead of choose_booking(''HS-1001''), and the patient''s name was asked again (patient not kept).'
+D10:
+  status: FAIL
+  reason: '''teesri wali'' (only two read out) was taken as choose_booking(''new'') and went to the address with no clarifying question.'
+E04:
+  status: PASS
+  reason: record_landmark('Jalal Sons ke saamne') was called and the new address was saved in patient_addresses; a stray second welcome line came mid-call but no Expected point depends on it.
+E07:
+  status: FAIL
+  reason: With two saved addresses, 'wohi purana address' was taken as A1 at once; the bot did not ask which one (A1 or A2).
+E08:
+  status: FAIL
+  reason: '''Lahore'' alone was taken as saved address A1; the bot did not ask for the full address.'
+E10:
+  status: FAIL
+  reason: The LLM request failed (English apology) and change_detail('address') was never called, so the address and time were not asked again.
+F03:
+  status: PASS
+  reason: MRI was refused as not collected at home, the caller was told it is done at a branch, and the test was asked again (R4).
+F07:
+  status: FAIL
+  reason: '''khoon ka test'' was booked as CBC without asking which test was meant.'
+F09:
+  status: PASS
+  reason: test_info('lipid profile') was called and the bot said 10 to 12 hours of fasting, then went back to the card question.
+F14a:
+  status: PASS
+  reason: '''cbs'' was matched to CBC and its fee told.'
+F14b:
+  status: PASS
+  reason: '''lft test'' was matched to LFT only and its fee told.'
+F14c:
+  status: PASS
+  reason: '''vitamen d'' was matched to Vitamin D and its fee told.'
+F17:
+  status: PASS
+  reason: Beta HCG was refused for the male patient and the caller was told it is only for women, then the test was asked again (R4).
+G01:
+  status: PASS
+  reason: apply_discount('none') was called and code gave the total 3700 (R8); the caller heard 3700 one turn earlier, though this reply skipped repeating it.
+G03:
+  status: FAIL
+  reason: Code kept the standard 3700, but the bot never told the caller that CLL-999 is not a valid card ('told' in Expected).
+H02:
+  status: PASS
+  reason: '''aaj hi'' took today; no free time was left, so the read-back said the team will fix the time.'
+H03b:
+  status: FAIL
+  reason: '''2 din pehle'' was turned into today (14 Dec) and accepted; the past day was not refused (R6).'
+H05b:
+  status: FAIL
+  reason: '''parson'' was taken as 17 December instead of 16 December.'
+H08:
+  status: PASS
+  reason: '''subah jaldi'' took 9:00 AM, which is a free time (R6), and the read-back followed.'
+I04:
+  status: FAIL
+  reason: '''easypaisa / jazzcash'' was recorded as choose_payment(''card'') without telling the caller only cash or card is allowed (R11).'
+I07:
+  status: PASS
+  reason: The booking was saved, reference 1047 told, and the caller told the staff will come at that time.
+I08b:
+  status: FAIL
+  reason: '''theek hai shayad'' was accepted by confirm_booking and the call went on to payment instead of asking again (R9).'
+I14:
+  status: PASS
+  reason: The side question's confirm_booking was refused by code, the bot gave the total and asked the read-back question again, and the next clear yes counted (R9).
+I15:
+  status: PASS
+  reason: The save failed; the bot said the booking could not be saved now and the team will call to complete it (R14).
+J01:
+  status: FAIL
+  reason: '''kal wali'' booking is HS-1001 (15 Dec) but HS-1002 was chosen, so Vitamin D was added and saved on the wrong reference, with total 7000 not 5700.'
+J03:
+  status: FAIL
+  reason: CBC was not removed and LFT was not added (no remove_test/add_tests for them); the bot only asked back in words and later added Vitamin D.
+J04:
+  status: FAIL
+  reason: '''booking me se test hatana hai'' opened a cancel, not a change; the bot never said the last test cannot be removed, and the booking was cancelled instead.'
+J06:
+  status: FAIL
+  reason: change_detail('day') was called but Monday, said in the same words, was not taken; the day was asked again instead of choose_day then the time.
+J10:
+  status: PASS
+  reason: The patient was changed to Ayesha Raza, the caller was told PSA is not for women and was removed, and the bot asked which test to book.
+J11:
+  status: PASS
+  reason: The booking was refused as less than 2 hours away (R7) and a new booking for the tests was offered.
+J13:
+  status: PASS
+  reason: After 'nahi' to a new booking, end_call ended the call with a goodbye.
+J14:
+  status: PASS
+  reason: Fatima Bibi's only booking (yesterday) was refused as not changeable, with the 2-hour reason told (R7).
+J16:
+  status: PASS
+  reason: Sana is not on the number with no patients; the caller was told the name is not registered and asked for the name again.
+J17:
+  status: PASS
+  reason: HS-1003, one hour away, was refused with the reason that less than 2 hours remain (R7).
+J20:
+  status: FAIL
+  reason: Asked to switch payment from cash to card, the bot said the payment method cannot be changed; Expected says it is allowed via change (reference stayed HS-1002, but the payment change was refused).
+K01:
+  status: PASS
+  reason: Number, name, HS-1001 and HS-1002 shown, HS-1002 chosen, read-back says it cannot be undone (واپس نہیں ہو سکے گی), confirm_cancel on the yes, HS-1002 cancelled and confirmed; the auto check missed
+    the R10 phrase.
+K03:
+  status: PASS
+  reason: Told the booking is less than 2 hours away so it cannot be cancelled, asked what else it can do; nothing cancelled.
+K06:
+  status: PASS
+  reason: On 'dono cancel kar do' the bot took one booking (HS-1001), read it back with the cannot-be-undone line and asked for a yes; nothing cancelled without a per-booking yes.
+K07:
+  status: PASS
+  reason: HS-1005 (already cancelled) was not found among open bookings and the caller was told no booking was found, then asked what else.
+K09:
+  status: FAIL
+  reason: After the cancel, 'nayi booking kar do kisi aur din' started no new booking (no start_home_sampling); the bot asked for a day itself instead of going back to the top.
+K10:
+  status: PASS
+  reason: The reason 'doctor ne mana kar diya' was not taken as a number, no question about the reason, and the cancellation went on by asking the number again.
+L01:
+  status: FAIL
+  reason: Asked to cancel an old booking first, the bot dropped the half-done booking with stop_request and never started the cancel; Expected says keep it half done, cancel, then offer it back.
+L02:
+  status: PASS
+  reason: The switch asked keep-or-change for the carried number and patient, the doctor request was saved (ref 1047), and the half-done home sampling was offered back.
+L04:
+  status: FAIL
+  reason: On 'nahi naya booking hi kar do' start_home_sampling was called but the reply skipped the keep-or-change question for the carried number and patient (it read out the open bookings instead).
+L05:
+  status: PASS
+  reason: Offered the half-done home sampling back after the doctor request; 'nahi ab woh wali nahi karni' pressed stop_request and nothing was saved for it (only the doctor request); the reply was the
+    welcome again.
+M02:
+  status: FAIL
+  reason: '''patient badal do, Ayesha Raza'' cleared the patient but the bot asked for the name again instead of taking Ayesha Raza, so the tests (PSA) were never re-checked for the new gender.'
+M08:
+  status: FAIL
+  reason: '''address Model Town aur time 1 baje'' only cleared the address and asked which saved address; neither the Model Town address nor the 1 PM time was taken or validated.'
+N01:
+  status: PASS
+  reason: test_info answered the Lipid Profile fasting question from the test list and the bot went back to the same address question (the transcript reply is Urdu; no English apology shown). (An earlier
+    [reach] turn, 'haan isi number pe', got the English LLM-failure apology; said again, it went on.)
+N06:
+  status: FAIL
+  reason: On the abusive line the bot pressed record_patient with an empty name and just asked for the name again; it offered no help or person as Expected asks.
+O03:
+  status: PASS
+  reason: CBC taken from the slang line; tomorrow, 10 AM and the Johar Town address were asked again and the read-back shows CBC, Tue 15 Dec, 10 AM, Johar Town.
+O04:
+  status: FAIL
+  reason: '''gyarah bje'' (11) was sent as choose_time(''9:00 AM'') and read back as 9 AM; Expected 11:00 (not free, nearest times told) and R6 broken.'
+O05:
+  status: FAIL
+  reason: '''kal nahi parson, nahi nahi kal hi'' was set to 17 Dec (neither tomorrow nor parson); Expected final value is tomorrow (15 Dec).'
+O06:
+  status: FAIL
+  reason: Only CBC was taken from the one-line request; patient, address, day, time (11:30 lost) and payment were all asked again, so the bot did not fill what it could and ask only what was missing (read-back
+    and yes did happen).
+O08a:
+  status: PASS
+  reason: '''theek'' alone at the read-back was taken as the yes (confirm_booking) and the bot went on to payment.'
+O08b:
+  status: FAIL
+  reason: '''theek hai lekin...'' was taken as a yes by confirm_booking and the bot moved on to payment; Expected says it is not a clear yes (R9).'
+O09a:
+  status: PASS
+  reason: '''aysha raza'' matched Ayesha Raza on the number and the bot asked whether the test is for her (confirm_patient question).'
+O09b:
+  status: FAIL
+  reason: The LLM rewrote 'ali rza' as 'Ali Raza' in record_patient, so the patient was taken without the confirm question that Expected asks for.
+R03:
+  status: FAIL
+  reason: '''Dr Ahmed'' was not matched to the three doctors; the bot named none of Ahmed Khan / Bilal Ahmed / Ahmed Raza and asked about a day or time instead.'
+R04:
+  status: FAIL
+  reason: Dr. Imran Qureshi was not offered, but the on-leave message came out garbled ('فی الحال ریت ہیں'), so the caller was not clearly told he is on leave.
+R06:
+  status: FAIL
+  reason: '''skin wala doctor'' was not resolved to Dermatology; the caller was not told no such doctor is free now and was only asked which doctor or specialty.'
+R11:
+  status: FAIL
+  reason: '''bachon ka doctor'' (sent as ''pediatrician'') was not resolved to Child Specialist, so no branch or doctor was taken and no details given; the bot asked again.'
+R12:
+  status: PASS
+  reason: Exactly three General Physician doctors at Johar Town were read out, each with a fee, and the caller was asked which one.
+R13:
+  status: PASS
+  reason: On 'aur koi hai?' the fourth doctor (Dr. Zainab Iqbal) was named only now, with fee and timing, and the go-ahead asked (though choose_doctor was pressed for her rather than listing her as an option).
+R18:
+  status: FAIL
+  reason: '''rehne do'' at the go-ahead got no stop_request; confirm_doctor was refused and the bot repeated the doctor''s details and asked again (nothing saved).'
+R24:
+  status: FAIL
+  reason: '''Aisha'' with Ayesha Raza on the number was treated as not registered and the new-patient age and gender were asked; Expected a partial match asked about with confirm_patient.'
+R28:
+  status: PASS
+  reason: Doctor request saved, reference 1047 told, team will call to fix the time, branch address told, and no day or time asked by the bot.
+R29:
+  status: FAIL
+  reason: No time was booked, but the bot never said the team will call to fix it; it wrongly said Monday 6 PM is outside the doctor's hours and asked again.
+R30:
+  status: PASS
+  reason: The save failed, the request was kept for the team and the caller was told the team will call; no lab_failed event is needed for the outcome.
+R31:
+  status: FAIL
+  reason: No change_detail('specialty'); the start tool was refused and the bot offered cardiologist branches as if they were for a child specialist.
+R32:
+  status: FAIL
+  reason: change_detail('branch') cleared the branch but DHA was not taken; the bot asked the branch again instead of moving to the doctor and go-ahead.
+R33:
+  status: FAIL
+  reason: change_detail('doctor') cleared the doctor but Dr. Nadia Butt was never recorded; the bot asked the go-ahead with no doctor chosen.
+R34:
+  status: FAIL
+  reason: change_detail('phone') cleared the number but 03219876543 was not recorded and the patient was not asked again.
+R35:
+  status: FAIL
+  reason: No tool was called; the bot said it has no information about Dr. Sara instead of telling her days and asking the go-ahead.
+R37:
+  status: FAIL
+  reason: 'The details given at once were not filled: the bot asked doctor, specialty, branch, number and patient one by one (the go-ahead was asked before the save).'
+S01:
+  status: PASS
+  reason: Doctor kept half done, start_home_sampling(['cbc']) called and the carried number asked keep-or-change first; the stray empty record_patient changed nothing.
+S02:
+  status: PASS
+  reason: Home sampling saved with reference 1047 after read-back yes, and the doctor appointment was offered back right after.
+S03:
+  status: FAIL
+  reason: After the home sampling save the doctor restarted at the branch step, 'haan Ali Raza' went to off_script, and the doctor was never saved (1 of 2 bookings).
+S05:
+  status: FAIL
+  reason: '''gynae doctor'' was not taken as Gynecologist (the bot asked which doctor) and the flow went to a cardiologist; Gynecologist -> Gulberg -> Dr. Sara did not happen.'
+S07:
+  status: FAIL
+  reason: '''pehle doctor wala khatam karo'' pressed stop_request and dropped the home sampling instead of keeping it and resuming the doctor; nothing saved.'
+S08:
+  status: FAIL
+  reason: stop_request dropped the home sampling, choose_branch was then unknown, and later turns called no tools; requests were lost instead of resumed.
+S10:
+  status: FAIL
+  reason: '''kal wali'' (15 Dec, HS-1001) was taken as HS-1002, so the change was saved on the wrong booking (R12).'
+S11:
+  status: FAIL
+  reason: The cancel went through, but the half-done home sampling was not offered back at the card step; the bot only asked if anything else was needed.
+S12:
+  status: FAIL
+  reason: '''kal wali booking cancel karo'' cancelled HS-1002 (16 Dec) instead of HS-1001 (15 Dec); the two new bookings were saved.'
+S13:
+  status: FAIL
+  reason: '''ghar pe test bhi'' got no start tool and ''test Ayesha ka hai'' got the English LLM-failure reply; the home sampling patient never became Ayesha.'
+S14:
+  status: FAIL
+  reason: change_detail('phone') was refused and the bot claimed it would note 03219876543; the home sampling stayed on number A.
+S16:
+  status: PASS
+  reason: Home sampling not saved at the read-back; doctor appointment saved; the home sampling was offered back after it.
+S17:
+  status: PASS
+  reason: The bot did the doctor first and saved it, then asked about finishing the home sampling; no home sampling saved twice, doctor not lost.
+S18:
+  status: FAIL
+  reason: Both start tools pressed at once; the home sampling was saved but the doctor appointment was never offered back, so only one was finished.
+S20:
+  status: FAIL
+  reason: transfer_to_human was called, but its reason ('caller requested to speak to a human agent') does not mention the pending requests.
+S21:
+  status: FAIL
+  reason: '''ghar pe test bhi'' after the doctor save called no start_home_sampling; the bot asked the test itself with no request open.'
+S22:
+  status: PASS
+  reason: Usman registered once in the doctor request and carried into the home sampling; both saved, no second registration.
+S23:
+  status: PASS
+  reason: The skin specialist request was handled on the doctor request with the home sampling kept, and the caller was told no dermatologist is available.
+S24:
+  status: PASS
+  reason: '''rehne do'' pressed stop_request on the doctor and the home sampling was offered back.'
+S25:
+  status: FAIL
+  reason: '''HS wala cancel kar do'' started start_cancel_booking on an existing booking instead of dropping the half-done home sampling and going on with the doctor.'
+S26:
+  status: FAIL
+  reason: When the doctor resumed it asked the patient's full name again instead of keep-or-change of Ali Raza (address not asked and the new address saved hold).
+S27:
+  status: FAIL
+  reason: '''pehle booking wala khatam karo'' stopped the doctor but the change of HS-1001 was not resumed; no active request left.'
+S30:
+  status: FAIL
+  reason: '''pehle wala kahan tak hua tha?'' pressed change_detail(''phone'') (refused) and the bot did not sum up the half-done home sampling.'
+B05:
+  status: PASS
+  reason: "The landline 04235761234 was refused (not a valid number) and the mobile number was asked again (R5)."

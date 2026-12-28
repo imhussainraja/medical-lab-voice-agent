@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLL Bot Design Steps</title>
+<link rel="stylesheet" href="/static/common.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1 id="title">Home sampling steps</h1>
+      <div class="sub" id="subtitle">Loading…</div>
+    </div>
+    <a href="/">Text chat</a>
+    <a href="/live">Live calls</a>
+    <a href="/flows#design">Design diagram</a>
+    <a href="/flows#bot">Bot diagram</a>
+  </header>
+  <main class="page"><nav class="section-nav" id="sections" aria-label="Parts"></nav><div id="steps"></div></main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// The design's steps in call order (/api/steps), taken from docs/flows/home_sampling.design.mmd on every
+// load: each box with what happens, the tools or data it uses, and where each arrow out of it leads.
+const KINDS = { step: "Bot step", data: "Data", decide: "Question", change: "Change or fall back", done: "Result",
+  jump: "Goes on in that part" };
+
+// "Book: start_home_sampling" -> the part's name and the start tool, shown as a chip
+function sectionTitle(title) {
+  const [name, tool] = title.split(/:\s*(?=\w+$)/);
+  const h2 = el("h2", null, name);
+  if (tool) h2.append(el("span", "chip", tool));
+  return h2;
+}
+
+function card(step, number) {
+  const item = el("li", `step-card kind-${step.kind}`);
+  item.id = step.id;
+  const head = el("div", "head");
+  head.append(el("span", "num", `${number}.`), el("span", "what", step.title), el("span", "kind", KINDS[step.kind] || step.kind));
+  item.append(head);
+  if (step.detail) item.append(el("div", "detail", step.detail));
+  if (step.tools.length) item.append(chips(step.tools));
+  if (step.next.length) {
+    const next = el("ul", "next");
+    for (const arrow of step.next) {
+      const li = el("li");
+      if (arrow.label) li.append(el("span", "label", `${arrow.label}: `));
+      const link = el("a", null, arrow.title);
+      link.href = `#${arrow.to}`;
+      li.append(link);
+      next.append(li);
+    }
+    item.append(next);
+  }
+  return item;
+}
+
+async function load() {
+  try {
+    const response = await fetch("/api/steps");
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    let number = 0;
+    const parts = body.sections.map((section, index) => {
+      const part = el("section", "steps-section");
+      part.id = `part-${index}`;
+      const list = el("ol", "steps");
+      for (const step of section.steps) list.append(card(step, ++number));
+      part.append(sectionTitle(section.title), list);
+      return part;
+    });
+    // The flow in brief (the design's focus points box), first
+    const briefs = body.summary.map((brief, index) => {
+      const part = el("section", "steps-section brief");
+      part.id = `brief-${index}`;
+      const list = el("ol", "brief-points");
+      for (const point of brief.points) list.append(el("li", null, point));
+      part.append(el("h2", null, brief.title), list);
+      return part;
+    });
+    const notes = el("section", "steps-section");
+    notes.id = "notes";
+    const list = el("ol", "steps");
+    for (const note of body.notes) list.append(card({ ...note, id: "", kind: "", next: [] }, "•"));
+    notes.append(el("h2", null, "Notes"), list);
+    $("steps").replaceChildren(...briefs, ...parts, notes);
+    $("sections").replaceChildren(...[
+      ...body.summary.map((brief, index) => [brief.title.split(":")[0], `#brief-${index}`]),
+      ...body.sections.map((section, index) => [section.title.split(":")[0], `#part-${index}`]),
+      ["Notes", "#notes"]].map(([name, href]) => { const a = el("a", null, name); a.href = href; return a; }));
+    $("subtitle").textContent = `${body.title} · ${number} steps, from docs/flows/home_sampling.design.mmd`;
+    if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  } catch (error) {
+    $("steps").replaceChildren(el("div", "error-box", `Could not read the design: ${error.message}`));
+    $("subtitle").textContent = "";
+  }
+}
+load();
+</script>
+</body>
+</html>

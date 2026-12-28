@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLL Bot Flows</title>
+<link rel="stylesheet" href="/static/common.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1 id="title">Home sampling flow</h1>
+      <div class="sub" id="subtitle">Loading…</div>
+    </div>
+    <a href="/">Text chat</a>
+    <a href="/live">Live calls</a>
+    <a href="/flows/steps">Design steps</a>
+    <span class="grow"></span>
+    <div class="toggle" role="group" aria-label="Diagram">
+      <button type="button" data-which="design" aria-pressed="false">Design</button>
+      <button type="button" data-which="bot" aria-pressed="false">What the bot does</button>
+    </div>
+    <button type="button" class="ghost" id="smaller" aria-label="Zoom out">−</button>
+    <button type="button" class="ghost" id="fit">Fit</button>
+    <button type="button" class="ghost" id="bigger" aria-label="Zoom in">+</button>
+  </header>
+  <main class="page"><div class="diagram" id="diagram"><div class="empty">Drawing the diagram…</div></div></main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"></script>
+<script src="/static/common.js"></script>
+<script>
+// The home sampling diagrams, read from docs/flows/ on every load (/api/flows/design or /api/flows/bot)
+// and drawn here by Mermaid. The address's #design or #bot keeps the choice, so a link opens the same one.
+const NAMES = { design: "Design", bot: "What the bot does" };
+const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default",
+  flowchart: { htmlLabels: true, useMaxWidth: false } });
+
+let scale = 1, natural = 0, drawn = 0;
+
+function zoom(to) {
+  const svg = $("diagram").querySelector("svg");
+  if (!svg || !natural) return;
+  scale = Math.min(Math.max(to, 0.15), 3);
+  svg.style.width = `${Math.round(natural * scale)}px`;
+}
+const fit = () => zoom(($("diagram").clientWidth || natural) / natural);
+
+async function show(which) {
+  if (!NAMES[which]) which = "design";
+  history.replaceState(null, "", `#${which}`);
+  for (const button of document.querySelectorAll(".toggle button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.which === which));
+  }
+  $("subtitle").textContent = `${NAMES[which]} · loading…`;
+  try {
+    const response = await fetch(`/api/flows/${which}`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    const { svg } = await mermaid.render(`flow${++drawn}`, body.text);
+    $("diagram").innerHTML = svg;
+    natural = $("diagram").querySelector("svg").viewBox.baseVal.width;
+    fit();
+    $("subtitle").textContent = `${NAMES[which]} · ${body.file} · changed ${new Date(body.changed).toLocaleString()}`;
+  } catch (error) {
+    $("diagram").replaceChildren(el("div", "error-box", `Could not draw the diagram: ${error.message}`));
+    $("subtitle").textContent = NAMES[which];
+  }
+}
+
+for (const button of document.querySelectorAll(".toggle button")) {
+  button.onclick = () => show(button.dataset.which);
+}
+$("smaller").onclick = () => zoom(scale / 1.25);
+$("bigger").onclick = () => zoom(scale * 1.25);
+$("fit").onclick = fit;
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

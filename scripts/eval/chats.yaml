@@ -1,0 +1,164 @@
+# The user's chats of 2026-12-11 (4B at 12:22; 9B at 14:48, 14:52, 15:02, 15:10 and 16:01): each line
+# that went wrong, as the user said it, and whole calls, with every turn checked. Played by
+# scripts/eval_bot.py on the seed's data (scripts/eval/seed.yaml); scripts/eval/variants.yaml has the same
+# points said in other words.
+
+# Never in any reply: the bot's own Urdu showing a gender (the voice may be a man's or a woman's)
+reply_never:
+  - "(سکتا|سکتی|رہا|رہی|کرتا|کرتی|چاہتا|چاہتی) ہوں"
+  - "وں (گا|گی)(?!\\w)"
+
+before:
+  home:
+    - [ghar pe test karwana hai, start_home_sampling]
+  home_cbc:
+    - [mujhe ghar pe CBC test karwana hai, start_home_sampling]
+  phone:
+    - [isi number par, record_phone]
+  # Usama Kareem is on the number in full (scripts/eval/seed.yaml); Huzaifa is not
+  kareem:
+    - [Usama Kareem, record_patient]
+  not_on_number:
+    - [Huzaifa, record_patient]
+  ichra:
+    - [ichra wala, choose_saved_address]
+  cbc_asked:
+    - [cbc, add_tests]
+  lipid:
+    - [lipid profile, add_tests]
+
+cases:
+  # -- 12:22 (4B): a complaint registered a made-up patient (0 years, male)
+  - name: chat1222-complaint-whole
+    turns:
+      - says: g han ghr pr test krwana h
+        expect: [start_home_sampling]
+      - says: isi number pr
+        expect: [record_phone]
+      - says: Huzaifa
+        expect: [record_patient]
+      - says: mny phly register krwaya tha ab q nh h
+        expect: [any]  # what counts: nobody registered, the name or the age asked again
+        never: [choose_saved_address, record_new_address]
+        reply_has: [نام|عمر]
+        reply_never: [محفوظ پتے, پتہ بتا, کس پتے, "رجسٹر کر (دیا|لیا)", رجسٹر ہو گئے]
+    after: {patients_added: 0}
+  - name: chat1222-start-no-test
+    says: g han ghr pr test krwana h
+    expect: [start_home_sampling]
+  - name: chat1222-total-rbc
+    says: mny total rbc ka
+    expect: [start_home_sampling(tests~rbc)]  # test_info first is turned to the booking (info.py)
+
+  # -- 15:02 and 15:10 (9B): a booking asked for with no test named pressed no tool
+  - name: chat1502-start-no-test
+    says: mny ghr pr test krwana h
+    expect: [start_home_sampling]
+  - name: chat1510-start-no-test
+    says: g han meri booking krdo test ki
+    expect: [start_home_sampling]
+
+  # -- 15:10 (9B): the test was already in open booking 163, "dsri booking" chose 163
+  - name: chat1510-open-booking-whole
+    bookings: [open_lipid]
+    turns:
+      - says: g han meri booking krdo test ki
+        expect: [start_home_sampling]
+      - says: mny lipid profile ka krwana h test
+        expect: [add_tests]
+        form_lacks: [phone]  # the caller's own number is not taken unasked
+      - says: g han isi number pr
+        expect: [record_phone]
+      - says: usama
+        expect: [record_patient]
+      - says: kareem wala
+        expect: [choose_patient(name=Usama Kareem)]
+        reply_has: [پہلے سے شامل]  # told the test is already in booking 163
+      - says: agr ismy kia tw 2 mrtba add ho jay ga app dsri booking me kro
+        expect: [choose_booking(reference=new)]
+        reply_has: [پت]  # the new booking goes on to its address
+        reply_never: [تصدیق, تبدیلی, نمبر]
+
+  # -- 16:01 (9B): "new booking" pressed start_home_sampling, then the phone was asked again
+  - name: chat1601-new-booking-whole
+    bookings: [open_lipid]
+    turns:
+      - says: g mny cbc ka test krwana kindly meri booking krdy
+        expect: [start_home_sampling]
+      - says: g han yhi number
+        expect: [record_phone]
+      - says: usama ky liye h
+        expect: [record_patient]
+      - says: usama kareem
+        expect: [choose_patient(name=Usama Kareem)]
+      - says: nh ismy na kry ap new booking kry q ky mny ye booking itwar ko krwani h
+        expect: [choose_booking(reference=new)]
+        never: [start_home_sampling]
+        reply_has: [پت]
+        reply_never: [نمبر, تصدیق]
+
+  # -- 15:10 (9B): back to a new booking from the open one chosen, it was asked about the open ones again
+  - name: chat1510-back-to-new
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    turns:
+      - says: g han isi booking me add kr dein
+        expect: [choose_booking(reference=163)]
+      - says: nahi nahi, mujhe nayi alag booking chahiye
+        expect: [start_home_sampling, stop_request]  # either goes back to the new booking
+        reply_has: [پت]
+        reply_never: ["163"]
+
+  # -- 14:52 (9B, thinking off): complaint, gender alone, then the age; a question about another address;
+  # a CBC option; how many tests
+  - name: chat1452-whole
+    turns:
+      - says: mny cbc ka test krwana tha ghr pr
+        expect: [start_home_sampling]
+      - says: g han yhi number
+        expect: [record_phone]
+      - says: Haris
+        expect: [record_patient]
+      - says: mny tw register krwaya tha isi number pr ab q nh h
+        expect: [any]  # what counts: nobody registered, the name or the age asked again
+        never: [choose_saved_address, record_new_address]
+        reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+      - says: mard
+        expect: [none, record_new_patient]
+        reply_never: [محفوظ پتے, پتہ بتا, کس پتے]  # the age is still to come
+      - says: 23 saal
+        expect: [record_new_patient]
+        reply_has: [پت]
+      - says: kya apky pass mera johar town wala pta nh h?
+        expect: [any]  # a press the code refuses is fine: nothing noted, the addresses asked again
+        reply_never: [نشانی, ٹیسٹ]
+      - says: acha phr ap model town wala krlo
+        expect: [choose_saved_address]
+      - says: acha phr ap dengue wala krdo
+        expect: [add_tests(tests~dengue)]
+      - says: mjhy ye btao kitny test shamil kiay h
+        expect: [any]
+        never: [change_detail]
+        form_has: [tests]
+        form_lacks: [card]
+    after: {patients_added: 1}
+
+  # -- 14:48 (9B, thinking off): "isi number ko note kry" got no tool and "note kar liya" was said
+  - name: chat1448-phone
+    before: [home]
+    says: isi number ko note kry
+    expect: [record_phone]
+  - name: chat1452-report-time
+    before: [home, phone, kareem, ichra, lipid]
+    says: iski report kb tk mil jati h
+    expect: [any]  # not known: a test_info press says so too
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  # -- 15:10: the saved one, with two saved: which one is asked, none is guessed
+  - name: chat1510-which-saved
+    before: [home, phone, kareem]
+    says: jo apky pass save h
+    expect: [any]  # with two saved, which one is asked; none is taken
+    form_lacks: [address]
+    reply_never: [نشانی, ٹیسٹ]

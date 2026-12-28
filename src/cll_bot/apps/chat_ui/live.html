@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLL Bot Live Calls</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu&display=swap">
+<link rel="stylesheet" href="/static/common.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1 id="title">Live calls</h1>
+      <div class="sub" id="subtitle">Connecting…</div>
+    </div>
+    <span class="badge" id="status">No call</span>
+    <a href="/">Text chat</a>
+    <a href="/flows">Flows</a>
+    <span class="grow"></span>
+    <label class="check"><input type="checkbox" id="follow" checked> Show each new call</label>
+    <select id="calls" aria-label="Call"><option value="">No calls yet</option></select>
+  </header>
+  <main>
+    <section class="col">
+      <h2>Call transcript</h2>
+      <div class="scroll" id="transcript"><div class="empty">Waiting for a call. Call 1000 from a softphone.</div></div>
+      <div class="foot">What the caller said (speech to text) and what the bot spoke.</div>
+    </section>
+    <section class="col">
+      <h2>Event stream</h2>
+      <div class="scroll" id="events"></div>
+      <div class="foot">Shows each tool the LLM called, what it returned, each hand-over to another agent or task, and what was spoken.</div>
+    </section>
+  </main>
+</div>
+<script src="/static/common.js"></script>
+<script>
+// Every call's events, from the server's feed (/api/live): it sends the kept calls first, then each
+// new event. One call is shown at a time; a new call is shown at once unless "Show each new call" is off.
+const calls = new Map();  // call_id -> { events, startedAt, caller, ended }
+let shown = null;
+
+const kind = (id) => (id.startsWith("chat-") ? "Text chat" : "Phone");
+
+function label(id) {
+  const call = calls.get(id);
+  const from = call.caller || "no number";
+  return `${kind(id)} · ${clock(call.startedAt)} · ${from}${call.ended ? "" : " · live"}`;
+}
+
+function listCalls() {
+  const ids = [...calls.keys()].reverse();  // newest first
+  $("calls").replaceChildren(...ids.map((id) => {
+    const option = el("option", null, label(id));
+    option.value = id;
+    option.selected = id === shown;
+    return option;
+  }));
+  if (!ids.length) $("calls").append(el("option", null, "No calls yet"));
+}
+
+function setStatus() {
+  const call = calls.get(shown);
+  $("status").textContent = !call ? "No call" : call.ended ? "Ended" : "Live";
+  $("status").classList.toggle("live", Boolean(call && !call.ended));
+  $("title").textContent = call ? `${kind(shown)} · ${call.caller || "no caller number"}` : "Live calls";
+}
+
+// One event of the shown call: the event stream, and the transcript for what was said. Each turn's
+// timings go under its messages: VAD and STT under the caller's, then the LLM's, TTS's and the
+// caller's whole wait under the bot's.
+let heard = [];  // the VAD and STT timings, for the caller message they lead to
+function draw(e) {
+  showEvent(e);
+  if (e.event === "start") addEvent("start", "Call started", e.caller ? `from ${e.caller}` : "no caller number", null, e.at);
+  if (e.event === "vad") heard = [`VAD ${seconds(e.silence_ms)}`];
+  if (e.event === "stt") heard = e.text ? [...heard, `STT ${seconds(e.ms)}`] : [];
+  if (e.event === "caller") {
+    addMessage("user", e.text, [], e.at, null, heard);
+    heard = []; thinking(true);
+  }
+  if (e.event === "bot") {
+    thinking(false);
+    addMessage("bot", e.text, e.events || [], e.at, e.agent, e.turn_ms ? [`LLM ${seconds(e.turn_ms)}`] : []);
+  }
+  if (e.event === "tts") addTiming("bot", `TTS first audio ${seconds(e.first_audio_ms)}`);
+  if (e.event === "wait") addTiming("bot", `caller waited ${seconds(e.ms)}`);
+  if (e.event === "end") { thinking(false); addEvent("end", "Call ended", "", null, e.at); }
+}
+
+function show(id) {
+  shown = id; heard = [];
+  $("transcript").replaceChildren(); $("events").replaceChildren();
+  const call = calls.get(id);
+  for (const e of call.events) draw(e);
+  if (call.ended) thinking(false);
+  setStatus(); listCalls();
+}
+
+function receive(e) {
+  let call = calls.get(e.call_id);
+  if (!call) {
+    call = { events: [], startedAt: e.at, caller: null, ended: false };
+    calls.set(e.call_id, call);
+  }
+  call.events.push(e);
+  if (e.event === "start") call.caller = e.caller || null;
+  if (e.event === "end") call.ended = true;
+  if (e.event === "start" && ($("follow").checked || !shown)) return show(e.call_id);
+  if (!shown) return show(e.call_id);
+  if (e.call_id === shown) { draw(e); setStatus(); }
+  listCalls();
+}
+
+$("calls").onchange = () => { if ($("calls").value) show($("calls").value); };
+
+const source = new EventSource("/api/live");
+source.onopen = () => {  // the server sends the kept calls again on every (re)connection
+  calls.clear(); shown = null;
+  $("transcript").replaceChildren(el("div", "empty", "Waiting for a call. Call 1000 from a softphone."));
+  $("events").replaceChildren(); listCalls(); setStatus();
+  $("subtitle").textContent = "Connected · calls appear as they happen";
+};
+source.onerror = () => { $("subtitle").textContent = "Disconnected · trying again…"; };
+source.onmessage = (message) => receive(JSON.parse(message.data));
+</script>
+</body>
+</html>

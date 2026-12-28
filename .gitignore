@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+.env
+deploy/.env
+
+logs/
+*.jsonl
+
+# raw source data stays out of git until its handling is agreed
+data/raw/*
+!data/raw/.gitkeep
+
+.vscode/
+.idea/
+
+# Agent definitions stay local; the org's push rules block .github/agents
+.github/agents/

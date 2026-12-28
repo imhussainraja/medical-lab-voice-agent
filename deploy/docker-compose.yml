@@ -1,0 +1,93 @@
+# LiveKit server + LiveKit SIP + Redis + Postgres (pgvector).
+# Run from the repo root so the single .env is used:
+#   docker compose --env-file .env -f deploy/docker-compose.yml up -d
+#
+# Port ranges are small for local development (Docker Desktop maps each port).
+# Widen them, and open them on the firewall, for production.
+
+name: cll-bot
+
+x-livekit-auth: &livekit-auth
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set in .env}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set in .env}
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGUSER:?set in .env}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?set in .env}
+      POSTGRES_DB: ${PGDATABASE:?set in .env}
+    ports:
+      - "${PGPORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_IP: ${HOST_IP:?set in .env}
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          # Not 50000-50100: Microsoft Teams (50000-50059) and AnyDesk take ports there, and LiveKit
+          # then starts with no ports published to the host
+          port_range_start: 52000
+          port_range_end: 52100
+          use_external_ip: false
+        redis:
+          address: redis:6379
+        logging:
+          level: info
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "52000-52100:52000-52100/udp"
+
+  sip:
+    image: livekit/sip:v1.22.0
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    environment:
+      <<: *livekit-auth
+      LIVEKIT_WS_URL: ws://livekit:7880
+      SIP_CONFIG_BODY: |
+        redis:
+          address: redis:6379
+        sip_port: 5080
+        rtp_port: 10000-10100
+        use_external_ip: false
+        nat_1_to_1_ip: ${HOST_IP}
+        health_port: 8080
+        logging:
+          level: debug
+    ports:
+      - "5080:5080/udp"
+      - "5080:5080/tcp"
+      - "10000-10100:10000-10100/udp"
+
+volumes:
+  postgres-data:

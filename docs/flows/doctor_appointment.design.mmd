@@ -1,0 +1,86 @@
+---
+title: Doctor Appointment Conversation Flow
+---
+%% The bot's design for the doctor appointment (the user, 2026-12-01), from the bot's doctor job, in the
+%% style of the user's sample. Home sampling has its own diagram, home_sampling.design.mmd.
+%% Every function tool takes at least one argument.
+%% Decisions (the user, 2026-12-03): the patient's names on the number are never read out; the name is
+%% asked and matched as in home sampling (later the same day): the same full name is taken; one name
+%% matching by a part or a close spelling is asked about; several matching names are read out, only
+%% those, and the caller chooses (choose_patient); none: a new patient (age and gender) or the name
+%% again, before anyone is registered.
+%% Open in https://mermaid.live to see the picture.
+
+flowchart TD
+    start((Start)) --> greet["<b>Greeting, a fixed Urdu welcome</b><br/><small>no LLM, no tools pressed</small>"]
+    greet --> message["<b>Each caller message</b><br/><small>Roman Urdu in, Urdu script out</small>"]
+    message --> want{"What does the<br/>caller want?<br/><small>LLM picks a start tool</small>"}
+    want -->|Doctor: start_doctor_appointment| which
+    want -->|Home sampling: start_home_sampling| home["<b>Home sampling</b><br/><small>its own diagram: <code>home_sampling.design.mmd</code></small>"]
+    home --> more
+
+    which["<b>Which doctor, by name or by kind</b><br/><small><code>choose_specialty</code> · <code>choose_doctor_by_name</code> · said at once: taken</small>"]
+    which --> doctors["<b>Look up the doctors</b><br/><small>Postgres <code>doctors</code>: specialty, branch, days, timing, fee, on leave</small>"]
+    doctors --> byname{"A doctor<br/>by name?"}
+    byname -->|Yes| named{"Doctor found and<br/>not on leave?"}
+    named -->|No / unclear| ask["<b>Ask which doctor, or say they are on leave</b><br/><small><code>choose_doctor_by_name</code> asks again</small>"]
+    ask -.-> which
+    named -->|Yes: specialty and branch taken| details
+    byname -->|No, a kind of doctor| branches{"Branches with<br/>such a doctor?"}
+    branches -->|None| none["<b>No such doctor free now: the caller is told</b><br/><small>asked for another doctor or kind</small>"]
+    none -.-> which
+    branches -->|One: taken| atbranch
+    branches -->|Several| branch["<b>Which branch</b><br/><small><code>choose_branch</code></small>"]
+    branch --> atbranch{"Doctors of that kind<br/>at the branch?"}
+    atbranch -->|None| none
+    atbranch -->|One: taken| details
+    atbranch -->|Several| pick["<b>Which doctor: 3 read out with their fees</b><br/><small><code>choose_doctor</code> · the rest only when asked</small>"]
+    pick --> details["<b>The doctor's days, timing and fee told</b><br/><small>timing said with morning, afternoon, evening or night</small>"]
+    details --> go{"Go ahead with<br/>this doctor?"}
+    go -->|No| other["<b>Another doctor, or drop</b><br/><small><code>change_detail</code> · <code>stop_request</code></small>"]
+    other -.-> which
+    go -->|Yes: confirm_doctor| phone["<b>Booking's mobile number</b><br/><small><code>record_phone</code> · the caller's own number offered</small>"]
+    phone --> onnumber["<b>Load patients on the number</b><br/><small>Postgres <code>patients</code></small>"]
+    onnumber --> patient["<b>Ask the patient's name</b><br/><small><code>record_patient</code> · no names read out, whether the number has none, one or many</small>"]
+    patient --> match["<b>Match the name with the patients on the number</b><br/><small>Postgres <code>patients</code> · the full name, a part of it, or a close spelling</small>"]
+    match --> found{"Does the name<br/>match?"}
+    found -->|"The full name, and no other name matches"| save
+    found -->|"Matches, not fully or more than one"| pask["<b>Ask which matching name it is</b><br/><small>only the matching names read out<br/><code>confirm_patient</code> (one name) · <code>choose_patient</code> (several)</small>"]
+    pask --> pasked{"One of them?"}
+    pasked -->|Yes| save
+    pasked -->|No| notfound
+    found -->|None| notfound["<b>Not on the number: a new patient, or the name again?</b><br/><small>new: age and gender, <code>record_new_patient</code><br/>another name: <code>record_patient</code>, matched again</small>"]
+    notfound -. "Another name: record_patient" .-> match
+    notfound -->|"New: record_new_patient"| register["<b>Register the new patient on the number</b><br/><small>Postgres <code>patients</code> · marked added_by_bot</small>"]
+    register --> save
+    save["<b>Save the appointment request</b><br/><small>Postgres <code>workflow_requests</code></small>"]
+    save --> done["<b>Done: reference number told;</b><br/><b>the team calls to fix the time</b><br/><small>the branch address told</small>"]
+    done --> more{"Anything else?"}
+    more -. Another request .-> want
+    more -->|No| bye["<b>Goodbye</b><br/><small><code>end_call</code></small>"]
+    bye --> stop((End))
+
+    subgraph notes ["Notes"]
+        direction TB
+        always["<b>Always offered</b><br/><small><code>start_doctor_appointment</code> · <code>start_home_sampling</code> · <code>start_update_booking</code> · <code>start_cancel_booking</code><br/><code>test_info</code> · <code>change_detail</code> · <code>stop_request</code> · <code>transfer_to_human</code> · <code>end_call</code></small>"]
+        tools["<b>Function tools and their arguments</b><br/><small>Start: <code>start_doctor_appointment(doctor_or_specialty)</code><br/>Steps: <code>choose_specialty(specialty)</code> · <code>choose_doctor_by_name(name)</code> · <code>choose_branch(branch)</code><br/><code>choose_doctor(doctor)</code> · <code>confirm_doctor(caller_said)</code> · <code>record_phone(phone)</code><br/><code>record_patient(name)</code> · <code>confirm_patient(answer)</code> ('yes' or 'no') · <code>choose_patient(name)</code> (a name read out, or 'none') · <code>record_new_patient(age, gender)</code><br/>Any step: <code>test_info(test)</code> · <code>change_detail(detail)</code> · <code>stop_request(reason)</code> · <code>transfer_to_human(reason)</code> · <code>end_call(reason)</code><br/>Every tool takes at least one argument: with none, the model on the Space wrote endlessly.</small>"]
+        checked["<b>Every value is checked in code</b><br/><small>A specialty, branch and doctor must be from the doctor list.<br/>A doctor on leave is not offered. The number must be a mobile.<br/>The patient is one on the number: the same full name, or a matching name the caller chose (said yes to,<br/>or picked from the matching names read out), or new with an age of 0 to 120.</small>"]
+        changing["<b>Changing a detail</b> <small>(<code>change_detail</code>, at any step)</small><br/><small>The changed answer and those that hang on it are cleared and asked again; the rest stays.<br/>Specialty: branch, doctor and the go-ahead again.<br/>Branch: doctor and the go-ahead again.<br/>Doctor: the go-ahead again.<br/>Number: the patient again (patients belong to the number).</small>"]
+        switching["<b>Switching</b><br/><small>A home sampling or another request mid-way keeps this one half done;<br/>it is offered back when the other one is done.<br/>The number, patient and address already given are carried over;<br/>the caller is asked whether to keep them or change them.</small>"]
+        errors["<b>Errors</b><br/><small>No such doctor free, or the doctor on leave: the caller is told and asked again.<br/>Saving fails: kept for the team, the caller is told the team will call.<br/>LLM fails: a short apology.</small>"]
+        colours["<b>Colours</b><br/><small>green: bot step · blue: data · purple: question<br/>yellow: change or fall back · thick border: the result</small>"]
+    end
+
+    classDef step fill:#d5e8d4,stroke:#82b366,color:#111
+    classDef data fill:#dae8fc,stroke:#6c8ebf,color:#111
+    classDef decide fill:#e1d5e7,stroke:#9673a6,color:#111
+    classDef change fill:#fff2cc,stroke:#d6b656,color:#111
+    classDef done fill:#d5e8d4,stroke:#2e7d32,stroke-width:2px,color:#111
+    classDef note fill:#dae8fc,stroke:#dae8fc,color:#111
+    class greet,message,home,which,branch,pick,details,phone,patient,pask,notfound,bye step
+    class doctors,onnumber,match,register,save data
+    class want,byname,named,branches,atbranch,go,found,pasked,more decide
+    class ask,none,other change
+    class done done
+    class always,tools,checked,changing,switching,errors,colours note
+    style notes fill:#ffffff,stroke:#cccccc

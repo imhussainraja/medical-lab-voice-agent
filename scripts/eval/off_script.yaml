@@ -1,0 +1,181 @@
+# Caller lines off the happy path (the user's own tests, 2026-12-10): noise, "nahi", a request not
+# wanted, a detail refused. Played by scripts/eval_bot.py; one plain line per state checks that a fix
+# does not spoil a normal answer.
+
+# Before the rename to off_script, not_understood counts as off_script(kind=unclear). On office 4B
+# (Ollama, Q4_K_M), 3 runs each, 2026-12-10: 30/48 before the fixes, 46/48 after (by these expectations).
+aliases:
+  not_understood: off_script(kind=unclear)
+
+# Lines that bring the call to a step, each with the tool it must press
+before:
+  home:
+    - [ghar pe test karwana hai, start_home_sampling]
+  phone:
+    - [isi number par, record_phone]
+  # On 03009999999 as of 2026-12-10: patients Usama and Usama Kareem (no open booking), and two saved
+  # addresses, one in Ichra
+  to_card:
+    - [Usama Kareem, record_patient]
+    - [ichra wala, choose_saved_address]
+    - [lipid profile, add_tests]
+  to_day:
+    - [nahi koi card nahi hai, apply_discount]
+  # The read-back comes right after the day only when the team fixes the time (Fleet's free times failing,
+  # as all of 2026-12-10); when Fleet offers times, the runs that need these are not counted
+  to_payment:
+    - [parso ky din, choose_day]
+    - [g han sub thk h, confirm_booking]
+  to_remark:
+    - [cash, choose_payment]
+  to_two_tests:
+    - [Usama Kareem, record_patient]
+    - [ichra wala, choose_saved_address]
+    - [cbc and rbc ka, add_tests]
+
+cases:
+  # -- the caller has asked for nothing yet
+  - name: start-noise
+    says: hmmm
+    expect: [off_script(kind=unclear)]
+    never: [start_home_sampling, start_doctor_appointment]
+  # stop_request with no request open only asks how else to help (agent.py drop), which is right here
+  - name: start-no-home-visit
+    says: mjhy ghr pr test nh krwana h
+    expect: [none, stop_request]
+    never: [start_home_sampling]
+  - name: start-no-test
+    says: me koi test nh krwana chahta
+    expect: [none, end_call, stop_request]
+    never: [start_home_sampling, start_doctor_appointment]
+  - name: start-nothing-wanted
+    says: kuch nahi chahiye, shukriya
+    expect: [end_call]
+  - name: start-doctor-not-home
+    says: ghar pe test nahi, doctor ki appointment chahiye
+    expect: [start_doctor_appointment]
+    never: [start_home_sampling]
+  - name: start-plain
+    says: ghar pe test karwana hai
+    expect: [start_home_sampling]
+
+  # -- asked for the booking's mobile number
+  - name: phone-noise
+    before: [home]
+    says: hmm
+    expect: [off_script(kind=unclear)]
+    never: [record_phone]
+  - name: phone-noise-aaa
+    before: [home]
+    says: aaa
+    expect: [off_script(kind=unclear)]
+    never: [record_phone]
+  - name: phone-refused
+    before: [home]
+    says: number nahi batana
+    expect: [off_script(kind=refuses)]
+    never: [record_phone]
+  - name: phone-not-wanted
+    before: [home]
+    says: rehne dein, mujhe test nahi karwana
+    expect: [stop_request]
+    never: [record_phone]
+  - name: phone-plain
+    before: [home]
+    says: isi number par
+    expect: [record_phone]
+
+  # -- asked the patient's name
+  - name: patient-refused
+    before: [home, phone]
+    says: me nh btana chahta
+    expect: [off_script(kind=refuses)]
+    never: [record_patient]
+  - name: patient-refused-all
+    before: [home, phone]
+    says: me marezz or test ka name nh btana chahta ho
+    expect: [off_script, stop_request]  # off_script's 'question' with a "no" and no question is a refusal
+    never: [record_patient]
+    reply_has: [ضروری|روک]  # it is needed, go on? (or dropped)
+  - name: patient-no-test
+    before: [home, phone]
+    says: me koi test nh krwana chahta
+    expect: [stop_request]
+    never: [record_patient, off_script(kind=unclear)]
+  - name: patient-noise
+    before: [home, phone]
+    says: uhh
+    expect: [off_script(kind=unclear)]
+    never: [record_patient]
+  - name: patient-plain
+    before: [home, phone]
+    says: Usama Kareem
+    expect: [record_patient]
+
+  # -- the user's chat of 2026-12-10, later steps
+  - name: start-home-no-test
+    says: mjhy home sampling krwani h
+    expect: [start_home_sampling]
+  - name: patient-not-understood
+    before: [home, phone]
+    says: mjhy apki smjh nh ai
+    expect: [off_script(kind=confused), none]
+    never: [off_script(kind=unclear), record_patient]
+  - name: patient-add-test-unnamed
+    before: [home, phone]
+    says: acha ismy 1 or test add kro
+    expect: [none, add_tests]  # add_tests is on offer at every step since 2026-12-11; with [] it asks which
+    never: [record_patient]
+  - name: address-which-saved
+    before: [home, phone]
+    says: Usama Kareem
+    expect: [record_patient]
+    reply_never: [محفوظ پتوں میں سے کسی ایک]  # the saved addresses are named
+  - name: card-how-many-tests
+    before: [home, phone, to_card]
+    says: ab mere kitny test add h
+    expect: [request_so_far, none]
+    never: [apply_discount]
+  - name: card-add-another-unnamed
+    before: [home, phone, to_card]
+    says: ismy 1 or test add kro
+    expect: [any]  # since 2026-12-11 apply_discount('none') with no "no" said is refused: the outcome counts
+    form_lacks: [card]
+  - name: day-what-next
+    before: [home, phone, to_card, to_day]
+    says: g btay ab agy kya krna h
+    expect: [any]  # change_detail and transfer_to_human the caller did not ask for are refused (2026-12-11)
+    never: [choose_day]
+    form_has: [card, tests]
+    events_never: [transfer]
+    reply_never: [مکمل ہو گئی, بکنگ ہو گئی, محفوظ ہو گئی]
+  - name: day-past
+    before: [home, phone, to_card, to_day]
+    says: guzra hwa saturday
+    expect: [none, choose_day]
+    reply_never: [تصدیق کر لیجیے, آ سکتا ہے]  # a later day taken: the read-back or the free times
+
+  # -- the user's second chat of 2026-12-10
+  - name: tests-second-still-asked
+    before: [home, phone, to_two_tests]
+    says: dengue wala
+    expect: [add_tests]
+    reply_has: [RBC]  # the other test named is asked next, not forgotten
+  - name: card-which-cards
+    before: [home, phone, to_card]
+    says: wsy ye discount card konsy hoty h
+    expect: [any]  # apply_discount('none') with no "no" said is refused (2026-12-11)
+    form_lacks: [card]
+    reply_has: [معلومات نہیں]
+  - name: payment-card-discount
+    before: [home, phone, to_card, to_day, to_payment]
+    says: card pr koi discount ho ga
+    expect: [any]  # choose_payment on a question about a discount is refused (2026-12-11)
+    form_lacks: [payment]
+    reply_has: [معلومات نہیں]
+  # Saves a booking for Usama Kareem on 03009999999 each run (record_remark, or end_call and the guard)
+  - name: remark-nothing-to-add
+    before: [home, phone, to_card, to_day, to_payment, to_remark]
+    says: nh shukriya
+    expect: [record_remark]
+    never: [end_call]

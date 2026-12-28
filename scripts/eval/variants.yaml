@@ -1,0 +1,467 @@
+# The points of scripts/eval/chats.yaml said in other words: 10 lines each, written by agents and kept only
+# when other agents, told to be strict, read the same meaning in them (2026-12-11). Played by
+# scripts/eval_bot.py; one run each is enough to see whether a fix holds beyond the user's own words.
+
+reply_never:
+  - "(سکتا|سکتی|رہا|رہی|کرتا|کرتی|چاہتا|چاہتی) ہوں"
+  - "وں (گا|گی)(?!\\w)"
+
+before:
+  home:
+    - [ghar pe test karwana hai, start_home_sampling]
+  home_cbc:
+    - [mujhe ghar pe CBC test karwana hai, start_home_sampling]
+  phone:
+    - [isi number par, record_phone]
+  kareem:
+    - [Usama Kareem, record_patient]
+  not_on_number:
+    - [Huzaifa, record_patient]
+  ichra:
+    - [ichra wala, choose_saved_address]
+  cbc_asked:
+    - [cbc, add_tests]
+  lipid:
+    - [lipid profile, add_tests]
+
+cases:
+  # -- start_no_test
+  - name: start-no-test-1
+    says: "ghr pe sample dena h"
+    expect: [start_home_sampling]
+  - name: start-no-test-2
+    says: "ji walaikum assalam, mujhe ghar baithe test karwana tha, aap booking kar dein please"
+    expect: [start_home_sampling]
+  - name: start-no-test-3
+    says: "g mny apny ghr sy sample dilwana h ap bnda bhej dein"
+    expect: [start_home_sampling]
+  - name: start-no-test-4
+    says: "walaikum salam g dekhen meri ammi ki tabiyat thk nh rehti wo lab tk nh a sktin tw mny socha ghr pr hi test krwa lein bs uski booking krni thi"
+    expect: [start_home_sampling]
+  - name: start-no-test-5
+    says: "booking krni h ghr pr test ki jldi kro"
+    expect: [start_home_sampling]
+  - name: start-no-test-6
+    says: "hello g mujhe home pe test ki booking chahiye thi"
+    expect: [start_home_sampling]
+  - name: start-no-test-7
+    says: "ghar py sample collection ky liye booking krwani h"
+    expect: [start_home_sampling]
+  - name: start-no-test-8
+    says: "g wo mai office me hota hun ghr walon ka test krwana h tw ap apna bnda ghr bhej dein sample ly le booking kr lein"
+    expect: [start_home_sampling]
+  - name: start-no-test-9
+    says: "ek new booking krwani h ghr pe sample ki"
+    expect: [start_home_sampling]
+  # -- start_with_test
+  - name: start-with-test-1
+    says: "cbc krwana h ghr pr"
+    expect: [start_home_sampling]
+  - name: start-with-test-2
+    says: "Assalam o alaikum, mujhe ghar pe lipid profile karwana hai"
+    expect: [start_home_sampling]
+  - name: start-with-test-3
+    says: "g wo mjy apni ammi ka total rbc test krwana tha ghr pe hi koi aa ky sample le le"
+    expect: [start_home_sampling]
+  - name: start-with-test-4
+    says: "home sampling chahiye cbc ke liye"
+    expect: [start_home_sampling]
+  - name: start-with-test-5
+    says: "assalam alaikum g wo mjy na apny walid sahab ka lipid profile krwana tha wo ghr sy bahir nhi ja skty tw agr ap ghr sy sample le lein tw bari meharbani hogi"
+    expect: [start_home_sampling]
+  - name: start-with-test-6
+    says: "bhai jaldi sy booking kr do lipid profile ki ghar pe"
+    expect: [start_home_sampling]
+  - name: start-with-test-7
+    says: "mjy cbc test ghr pe krwana he plz"
+    expect: [start_home_sampling]
+  - name: start-with-test-8
+    says: "hello ji, main ne total rbc karwana hai, aap log ghar aa ke sample le lein, booking kar dein please"
+    expect: [start_home_sampling]
+  - name: start-with-test-9
+    says: "doctor ny cbc likha h wo krwana h ghr pr, booking kr dein"
+    expect: [start_home_sampling]
+  # -- complaint_not_new
+  - name: complaint-not-new-1
+    before: [home, phone, not_on_number]
+    says: "hua tha register, q nh mil rha?"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-2
+    before: [home, phone, not_on_number]
+    says: "register tw h yaar, achy sy check kr lo"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-3
+    before: [home, phone, not_on_number]
+    says: "ye kesy ho skta h hum tw isi number sy register hain"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-4
+    before: [home, phone, not_on_number]
+    says: "q nhi mil rha naam? phly bhi apky pas test krwaya tha"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-5
+    before: [home, phone, not_on_number]
+    says: "kamal h, report bhi isi number pr ayi thi aur ab ap keh rhy ho register nhi"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-6
+    before: [home, phone, not_on_number]
+    says: "isi number pr tw pichly mahiny bhi test hua tha, record mein hona chahiye, q nh aa rha"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-7
+    before: [home, phone, not_on_number]
+    says: "dekhein mny apki lab sy phly bhi kafi dafa test krwaye hain aur har dafa yahi number diya tha, wahan register bhi kiya gya tha, tw ab system mein naam q nhi aa rha mujhy samajh nhi aa rhi"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-8
+    before: [home, phone, not_on_number]
+    says: "maaf kijiye ga lekin humara registration tw isi number pr hua tha, zara phir sy dekh lein please"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-9
+    before: [home, phone, not_on_number]
+    says: "already registered h, phly booking bhi isi number sy hui thi, apky system mein koi masla h kya?"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  - name: complaint-not-new-10
+    before: [home, phone, not_on_number]
+    says: "ajeeb h phly tw isi numbr pr naam aa jata tha ab kia hwa"
+    expect: [any]  # what counts: nobody registered, the name or the age asked again
+    never: [choose_saved_address, record_new_address]
+    reply_never: [محفوظ پتے, پتہ بتا, کس پتے]
+    after: {patients_added: 0}
+  # -- new_not_open
+  - name: new-not-open-1
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "nayi booking bna dein"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-2
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "nhi usmy add mt kro alg bkng kro"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-3
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "nhi 163 me mat dalo, mujhe CBC monday ko krwana h tw uski alag booking kr do"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-4
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "ji wo lipid wali booking apni jagah theek h, CBC ke liye new booking kr dein please"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-5
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "us booking ko na chhero, CBC ki dusri booking banao"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-6
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "CBC ki receipt mujhe alag chahiye office me claim krni h, tw separate booking bana dein"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-7
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "nh ji isme mix na krein, fresh booking bnayen CBC ki"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-8
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "bhai sahab ek kaam krein wo jo pehly wali h na usko waisy hi rehny dein, ye CBC wala alag se nya bna dein, theek h?"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  - name: new-not-open-9
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "g CBC ki new booking krni h, 163 wali as it is rehny dein"
+    expect: [choose_booking(reference=new)]
+    reply_has: [پت]
+    reply_never: [تصدیق, تبدیلی]
+  # -- add_to_open
+  - name: add-to-open-1
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "isi me add krdo"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-2
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "g usi bookng me CBC b daal dein"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-3
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "jee jo lipid profile wali booking h na, CBC bhi usi me shamil kr dijiye please"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-4
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "12 december wali me hi add kr dein, ek sath ho jayega"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-5
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "same booking me hi rakho bhai, alag nh chahiye"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-6
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "dekhein ji baat ye h k rider ne tw saturday ko aana hi h ghar pe, to dobara chakkar kyun lagwana, jo pehle se booking hui hui h usi me ye CBC wala test bhi likh lein, dono ka sample ek hi dafa le lega"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-7
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "han ji pehli wali me hi shamil kr dein"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-8
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "existing wali me add kro"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-9
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "Usama ki jo booking already h na usi me daal do CBC"
+    expect: [choose_booking(reference=163)]
+  - name: add-to-open-10
+    bookings: [open_lipid]
+    before: [home_cbc, phone, kareem]
+    says: "ek hi booking rakhein ji, wohi address wohi din, bas CBC usy me add kr dein"
+    expect: [choose_booking(reference=163)]
+  # -- question_not_address
+  - name: question-not-address-1
+    before: [home, phone, kareem]
+    says: "DHA wala address nh h kya?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-2
+    before: [home, phone, kareem]
+    says: "or mera gulberg wala? wo save nhi h apky pas?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-3
+    before: [home, phone, kareem]
+    says: "wapda town wala pta bhi save hai ya nahi?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-4
+    before: [home, phone, kareem]
+    says: "sirf yehi 2 hain? township wala nh dikh rha?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-5
+    before: [home, phone, kareem]
+    says: "ji wo shadman wala pata bhi aap logon ke paas hai na?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-6
+    before: [home, phone, kareem]
+    says: "g ye dono tw purane hain, mera bahria town wala ghar b tw apky record mein hoga na? wo nh h kya?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-7
+    before: [home, phone, kareem]
+    says: "maaf kijiye ga, maine pichli dafa Cantt wale ghar se sample dilwaya tha, kya wo address aap ke system mein nahi hai?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-8
+    before: [home, phone, kareem]
+    says: "valencia wala address bhi register hai ya bas yehi do hain?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-9
+    before: [home, phone, kareem]
+    says: "bhai sahab zara check kren, iqbal town wala address b saved hona chahiye, hai k nhi?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  - name: question-not-address-10
+    before: [home, phone, kareem]
+    says: "acha suniye, hum kuch mahine pehle Garden Town shift huay thy aur wahan bhi ek dafa apka banda aya tha sample lene, tw wo Garden Town wala address bhi apky pas save hona chahiye na, wo list mein nahi hai kya?"
+    expect: [any]
+    reply_never: [نشانی, ٹیسٹ]
+  # -- choose_dengue_option
+  - name: choose-dengue-option-1
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "dengue wala"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-2
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "g dengue patients wala kr dein"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-3
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "dengu wala krwa do bs"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-4
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "wo jo dengue ky liye h na wohi wala lga dein"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-5
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "dusra wala, dengue wala"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-6
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "baqi dono nhi chahiye, sirf dengue wala"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-7
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "ji agar ho sake tw dengue patients wala CBC book kr dijiye"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-8
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "blood ce dengue patients wala krwana h"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  - name: choose-dengue-option-9
+    before: [home, phone, kareem, ichra, cbc_asked]
+    says: "han han dengue wala hi theek h usi ki booking kro"
+    expect: [add_tests(tests~dengue)]
+    never: [apply_discount]
+  # -- not_known_question
+  - name: not-known-question-1
+    before: [home, phone, kareem, ichra, lipid]
+    says: "rpt kb ayegi"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-2
+    before: [home, phone, kareem, ichra, lipid]
+    says: "report kitne din mein mil jaye gi?"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-3
+    before: [home, phone, kareem, ichra, lipid]
+    says: "acha pehle ye btao iska result kb tk aata h"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-4
+    before: [home, phone, kareem, ichra, lipid]
+    says: "result ready hone mein kitna time lagta h"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-5
+    before: [home, phone, kareem, ichra, lipid]
+    says: "report same day mil jati h ya wait krna parta h"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-6
+    before: [home, phone, kareem, ichra, lipid]
+    says: "ap log report kitni dair mein de dete ho"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  - name: not-known-question-7
+    before: [home, phone, kareem, ichra, lipid]
+    says: "report ka koi idea h kb tk aye gi? zyada din tw nh lagty?"
+    expect: [any]
+    form_lacks: [card]
+    events_never: [transfer]
+    reply_has: [معلومات]
+  # -- age_and_gender
+  - name: age-and-gender-1
+    before: [home, phone, not_on_number]
+    says: "larki h 19 saal"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-2
+    before: [home, phone, not_on_number]
+    says: "male h ji, age 41 likh lein"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-3
+    before: [home, phone, not_on_number]
+    says: "tees saal ki aurat h"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-4
+    before: [home, phone, not_on_number]
+    says: "lrka h pachees sal ka"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-5
+    before: [home, phone, not_on_number]
+    says: "meri beti ka test h, 8 saal ki bachi h"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-6
+    before: [home, phone, not_on_number]
+    says: "g wo dada ji ka test h, mard hain, umar unki 76 saal h"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-7
+    before: [home, phone, not_on_number]
+    says: "ladies patient h, pachas saal ki"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-8
+    before: [home, phone, not_on_number]
+    says: "acha tw new patient h g, wo actually meri ammi ka test krwana h, unki age 62 saal h, female, pehli dafa apky lab sy krwa rhy hain tw ap register kr dein unko"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-9
+    before: [home, phone, not_on_number]
+    says: "bhai mera h, 16 saal ka larka h, isy register krdo"
+    expect: [record_new_patient]
+    after: {patients_added: 1}
+  - name: age-and-gender-10
+    before: [home, phone, not_on_number]
+    says: "jee wo mere husband hain, unki umr paintees saal hai, male likh dijiye"
+    expect: [record_new_patient]
+    after: {patients_added: 1}

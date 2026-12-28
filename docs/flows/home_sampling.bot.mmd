@@ -1,0 +1,162 @@
+---
+title: Home Sampling · What the bot does · Book | Update | Cancel
+config:
+  flowchart:
+    curve: step
+---
+%% What the bot does today, read from its code (src/cll_bot/adapters/livekit_agents/cll/: jobs/home_sampling/,
+%% update_booking.py, cancel_booking.py, existing.py, shared.py, agent.py; form_agent.py, tools.py),
+%% working tree of 2026-12-03 (not yet committed after 4a18e4f); bot wording not in the design is in the
+%% small lines and notes: a change told back first, a reference that is no booking left out unsaid.
+%% Drawn on the design's layout and ids (home_sampling.design.mmd): one numbered column per request, 1 Book,
+%% 2 Update, 3 Cancel, 4 the read-back and saving they share; a circle with a number goes on in that
+%% column. Each box's small line says how the code does it. home_sampling.bot.detailed.mmd is an older,
+%% fuller drawing (before 2026-12-03).
+%% Open in https://mermaid.live to see the picture.
+
+flowchart TD
+    start((Start)) --> greet["<b>Greeting, a fixed Urdu welcome</b><br/><small>said without the LLM · <code>WELCOME</code></small>"]
+    points["<b>Focus points: the flow in 12 points</b><br/><small><b>1</b> Three requests: a new booking, an update (add a test, change the day or time), a cancel.<br/><b>2</b> The number first: patients and saved addresses belong to it.<br/><b>3</b> The patient by name, matched with the names on the number; a new patient gives age and gender.<br/><b>4</b> The patient's open bookings: a test can go into one of them instead of a new booking.<br/><b>5</b> The address: a saved one, or a new one with a landmark (saved for next time).<br/><b>6</b> Tests checked: in the test list, collected at home, right for the patient's gender.<br/><b>7</b> The amount: the standard fee, less the discount card.<br/><b>8</b> Day and time: Fleet's free times at a saved address; otherwise our team fixes the time.<br/><b>9</b> Read-back and the caller's yes, then payment, a remark, saved with a reference number.<br/><b>10</b> Optional: landmark, discount card, remark.<br/><b>11</b> Update and cancel: only 2 hours or more before the visit.<br/><b>12</b> At any step: ask about a test, change an answer, talk to a person, or end the call.</small>"]
+    points ~~~ greet
+    greet --> message["<b>Each caller message</b><br/><small>Roman Urdu in, Urdu script out · every tool call stays in the chat</small>"]
+    message --> want{"What does the<br/>caller want?<br/><small>the LLM presses a start tool</small>"}
+    want -->|"3 · Cancel: start_cancel_booking"| cphone
+    want -->|"2 · Update / add test / reschedule: start_update_booking"| uphone
+    want -->|"1 · Book: start_home_sampling"| bphone
+
+    subgraph cancel ["3 · Cancel"]
+        direction TB
+        cphone["<b>The number the booking was made on</b><br/><small><code>record_phone</code> · the caller's own number offered · a mobile, 03 and 11 digits</small>"]
+        cphone --> cnumber["<b>Load patients on the number</b><br/><small>Postgres <code>patients</code> · once per number</small>"]
+        cnumber --> cpatient["<b>The patient's name</b><br/><small><code>record_patient</code> · <code>ASK_BOOKED_PATIENT</code>, no names read out<br/><code>match_name</code> as in 1</small>"]
+        cpatient --> cfound{"The patient<br/>on the number?"}
+        cfound -. "No: NAME_NOT_FOUND, no new patient" .-> cpatient
+        cfound -->|Yes| cload["<b>Load this patient's bookings on the number</b><br/><small>Postgres <code>workflow_requests</code>: open, the bot's own · <code>existing.on_number</code> by name</small>"]
+        cload --> ckeep["<b>Keep only cancellable ones</b><br/><small>visit still 2 h or more away (a team-fixed time: from the day's start)</small>"]
+        ckeep --> chas{"A cancellable booking<br/>for this patient?"}
+        chas -->|"No: the caller is told why, anything else?"| cend((End))
+        chas -->|Yes| cpick["<b>Pick one booking</b><br/><small>the reference said, or <code>choose_booking</code> · only one: picked<br/>a reference that is none of the patient's bookings (e.g. a date) is left out unsaid</small>"]
+        cpick --> c4(("→ 4"))
+    end
+
+    subgraph update ["2 · Update / add test / reschedule"]
+        direction TB
+        uphone["<b>The number the booking was made on</b><br/><small><code>record_phone</code> · the caller's own number offered · a mobile, 03 and 11 digits</small>"]
+        uphone --> unumber["<b>Load patients on the number</b><br/><small>Postgres <code>patients</code> · once per number</small>"]
+        unumber --> upatient["<b>The patient's name</b><br/><small><code>record_patient</code> · <code>ASK_BOOKED_PATIENT</code>, no names read out<br/><code>match_name</code> as in 1</small>"]
+        upatient --> ufound{"The patient<br/>on the number?"}
+        ufound -. "No: NAME_NOT_FOUND, no new patient" .-> upatient
+        ufound -->|Yes| uload["<b>Load this patient's bookings on the number</b><br/><small>Postgres <code>workflow_requests</code>: open, the bot's own · <code>existing.on_number</code> by name</small>"]
+        uload --> ukeep["<b>Keep only changeable ones</b><br/><small>visit still 2 h or more away (a team-fixed time: from the day's start)</small>"]
+        ukeep --> uhas{"A changeable booking<br/>for this patient?"}
+        uhas -->|"No: the caller is told why"| unone{"Tests to add?"}
+        unone -->|"Yes: start_home_sampling(tests), number and patient kept, not asked (from_change)"| u1(("→ 1"))
+        unone -->|"No: anything else?"| uend((End))
+        uhas -->|Yes| upick["<b>Pick one booking</b><br/><small>the reference said, or <code>choose_booking</code> · only one: picked<br/>a reference that is none of the patient's bookings (e.g. a date) is left out unsaid</small>"]
+        upick --> uwhat{"What to change?<br/><small>its answers loaded · <code>change_detail</code></small>"}
+        uwhat -->|Tests| utests["<b>Add or remove tests</b><br/><small><code>add_tests</code> · <code>remove_test</code> (not the last test) · looked up and checked as in 1</small>"]
+        utests --> ufee["<b>Fee, discount card (optional) and the new total</b><br/><small>the tests taken off or added told first, with those the booking has now (<code>tests_changed</code>)<br/><code>apply_discount</code> asked again · patient, address, day, time stay</small>"]
+        uwhat -->|"Address, patient, day or time"| uask["<b>Ask it again with its own tool</b><br/><small><code>choose_saved_address</code> · <code>record_new_address</code> + <code>record_landmark</code> · <code>record_patient</code><br/><code>choose_day</code> · <code>choose_time</code> (Fleet free times)<br/>the patient asked and matched as in 1 · the new value told first (<code>tell_change</code>)</small>"]
+        ufee --> u4(("→ 4"))
+        uask --> u4
+    end
+
+    subgraph book ["1 · New booking"]
+        direction TB
+        bphone["<b>Booking's mobile number</b><br/><small><code>record_phone</code> · the caller's own number offered · a mobile, 03 and 11 digits</small>"]
+        bphone --> bnumber["<b>Load patients + saved addresses on the number</b><br/><small>Postgres <code>patients</code> · <code>patient_addresses</code> (with landmarks) · once per number</small>"]
+        bnumber --> bpatient["<b>Ask the patient's name</b><br/><small><code>record_patient</code> · no names read out or told to the LLM · <code>patient_step</code></small>"]
+        bpatient --> bmatch["<b>Match the name with the patients on the number</b><br/><small><code>match_name</code> (services/caller.py): every word said near a word of the name<br/>(the same, or spelling closeness 0.75 or more, or one letter apart), so the full name, a part of it or a misspelling</small>"]
+        bmatch --> bfound{"Does the name<br/>match?"}
+        bfound -->|"The full name, and no other name matches: is_full_name"| bopenload
+        bfound -->|"Matches, not fully or more than one"| bask["<b>Ask which matching name it is</b><br/><small>only the matching names read out (<code>patient_guess</code>)<br/>one: <code>is_it_for</code>, <code>confirm_patient</code>(yes or no) · several: <code>which_of</code>, <code>choose_patient</code>(a name or 'none')</small>"]
+        bask --> basked{"One of them?"}
+        basked -->|Yes| bopenload
+        basked -->|No| bnotfound
+        bfound -->|None| bnotfound["<b>Not on the number: a new patient, or the name again?</b><br/><small><code>NOT_ON_NUMBER</code> · new: <code>record_new_patient</code>(age 0 to 120, gender)<br/>another name: <code>record_patient</code>, matched again</small>"]
+        bnotfound -. "Another name: record_patient" .-> bmatch
+        bnotfound -->|"New: record_new_patient"| bregister["<b>Register the new patient on the number</b><br/><small>Postgres <code>patients</code> · added_by_bot · a failure: the booking goes on</small>"]
+        bregister -->|"A new patient has no open bookings"| baddress
+        bopenload["<b>Load this patient's open bookings on the number</b><br/><small>Postgres <code>workflow_requests</code> · not cancelled, visit 2 h or more away · <code>existing.on_number</code></small>"]
+        bopenload --> bopen{"An open booking for this<br/>patient on the number?"}
+        bopen -->|No| baddress
+        bopen -->|Yes| bopenread["<b>Read out all of them and ask</b><br/><small>reference, tests, day and time of each · <code>choose_booking</code><br/>tests said: add them to one of these, or a new booking?<br/>no tests said: change one of these, or a new booking?</small>"]
+        bopenread --> bopenwhich{"Which one, or<br/>a new booking?"}
+        bopenwhich -->|"New: choose_booking('new')"| baddress
+        bopenwhich -->|"One of them: choose_booking(reference), goes on as its update, number and patient kept"| b2(("→ 2"))
+        baddress["<b>Service address</b><br/><small><code>choose_saved_address</code> (its landmark taken along) · <code>record_new_address</code></small>"]
+        baddress --> bnewaddress{"A new address?"}
+        bnewaddress -->|"Yes: record_new_address"| blandmark["<b>A landmark near the house (optional)</b><br/><small><code>record_landmark</code> · <code>ASK_LANDMARK</code> · 'none' when there is none<br/>then the address is saved on the number with it (Postgres <code>patient_addresses.landmark</code>, migration 0014)<br/>and kept with the booking; offered as saved for the rest of the call</small>"]
+        bnewaddress -->|"No: a saved one, choose_saved_address"| btests
+        blandmark --> btests["<b>Tests</b><br/><small><code>add_tests</code>, only tests the caller named · tests said at the start are looked up here · <code>test_info</code></small>"]
+        btests --> btestlist["<b>Look the tests up</b><br/><small>Postgres <code>test</code> (pg_trgm): name, rate, fasting, home collection<br/>the test's genders matched with the patient's (<code>suits</code>, <code>patient_gender</code>)</small>"]
+        btestlist --> bsuitable{"Test found, collected<br/>at home and right for<br/>the patient's gender?"}
+        bsuitable -->|No / unclear| bclarify["<b>Ask which test, or say why it cannot be booked</b><br/><small>several: which one · done at a branch · not for this patient<br/>already in the booking: which other test · <code>add_tests</code> asks again</small>"]
+        bclarify -.-> btests
+        bsuitable -->|Yes| bfee["<b>Standard fee and discount card (optional)</b><br/><small>sum of the test list's rates · <code>apply_discount</code>, or 'none'</small>"]
+        bfee --> bdiscount["<b>Check the discount card</b><br/><small>the lab's card list (empty today: the standard fee)</small>"]
+        bdiscount --> bamount["<b>Final payable amount told</b><br/><small>total less the card's percent, worked out in code</small>"]
+        bamount --> bday["<b>Visit day</b><br/><small><code>choose_day</code>(YYYY-MM-DD) · today or later, no limit · the next 7 days listed for the tool<br/>a past day: asked again</small>"]
+        bday --> bslots["<b>Free visit times at the address</b><br/><small>Fleet <code>GET /Comunication/timeslots/</code> · only for a saved address with a map position</small>"]
+        bslots --> bfleet{"Fleet gave<br/>the times?"}
+        bfleet -->|"No: new address with no map position, Fleet down, or none left that day"| bteam["<b>The team will call to fix the time</b><br/><small>no time asked · time 'team'</small>"]
+        bfleet -->|Yes| btime["<b>Visit time</b><br/><small>first and last free time told · <code>choose_time</code>, the hour as the caller said it<br/>a time not free: the 2 nearest told, asked again</small>"]
+        btime --> b4(("→ 4"))
+        bteam --> b4
+    end
+    b4 --> readback
+
+    subgraph finish ["4 · Read-back, payment and saving"]
+        direction TB
+        readback["<b>Read-back of the exact values</b><br/><small>patient's name (مریض ...), tests, total, address, day, time · cancel adds 'this cannot be undone'</small>"]
+        readback --> yes{"Clear yes in the<br/>next message?"}
+        yes -->|"Yes, new booking: confirm_booking"| payment["<b>Payment method</b><br/><small><code>choose_payment</code>: cash or card</small>"]
+        yes -->|"Yes, update: confirm_booking"| uchanged{"Did the tests<br/>change?"}
+        uchanged -->|"Yes: the amount changed"| upayment["<b>Payment method again</b><br/><small><code>choose_payment</code>: cash or card</small>"]
+        upayment --> save
+        uchanged -->|No| save
+        yes -->|"Yes, cancel: confirm_cancel"| save
+        yes -->|No| fix["<b>Change or drop</b><br/><small><code>change_detail</code> asks it again · <code>stop_request</code> drops it, nothing saved</small>"]
+        fix -.-> readback
+        payment -->|Cash or card| remark["<b>Remark for the team (optional)</b><br/><small><code>record_remark</code>, or 'none' · <code>ASK_REMARK</code>: anything else, no example of what</small>"]
+        remark --> save["<b>Save</b><br/><small>a time chosen in the call is checked with Fleet once more first (none left: the team fixes it, read back again)<br/>new: insert · update: same reference · cancel: status cancelled<br/>Postgres <code>workflow_requests</code></small>"]
+        save --> done["<b>Done: reference number told,</b><br/><b>or the cancel confirmed</b><br/><small>the staff come at the time, or the team calls to fix it</small>"]
+        done --> more{"Anything else?"}
+        more -->|"Another request: from the top"| again(("Top"))
+        more -->|"No, in any words: end_call"| bye["<b>Goodbye</b><br/><small><code>end_call</code>, asked once a call</small>"]
+        bye --> stop((End))
+    end
+
+    subgraph notes ["Notes"]
+        direction TB
+        always["<b>Always offered</b><br/><small><code>start_home_sampling</code> · <code>start_update_booking</code> · <code>start_cancel_booking</code><br/><code>test_info</code> · <code>change_detail</code> · <code>stop_request</code> · <code>transfer_to_human</code> · <code>end_call</code><br/><code>add_tests</code> · <code>remove_test</code> once a test is chosen</small>"]
+        tools["<b>Function tools and their arguments</b><br/><small>Start: <code>start_home_sampling(tests)</code> · <code>start_update_booking(reference)</code> · <code>start_cancel_booking(reference)</code><br/>Steps: <code>record_phone(phone)</code> · <code>choose_saved_address(address)</code> · <code>record_new_address(address)</code> · <code>record_landmark(landmark)</code><br/><code>add_tests(tests)</code> · <code>remove_test(test)</code> · <code>apply_discount(card)</code> · <code>choose_booking(reference)</code> ('new' for a new booking, at the open-booking question)<br/><code>record_patient(name)</code> · <code>confirm_patient(answer)</code> ('yes' or 'no') · <code>choose_patient(name)</code> (a name read out, or 'none') · <code>record_new_patient(age, gender)</code> · <code>choose_day(day)</code> · <code>choose_time(time)</code><br/><code>confirm_booking(caller_said)</code> · <code>confirm_cancel(caller_said)</code> · <code>choose_payment(method)</code> · <code>record_remark(remark)</code><br/>Any step: <code>test_info(test)</code> · <code>change_detail(detail)</code> · <code>stop_request(reason)</code> · <code>transfer_to_human(reason)</code> · <code>end_call(reason)</code><br/>Every tool takes at least one argument: with none, the model on the Space wrote endlessly.</small>"]
+        checked["<b>Every value is checked in code</b><br/><small>A test must be in the test list, collected at home and for the patient's gender.<br/>The number must be a mobile.<br/>The patient is one on the number: the same full name, or a matching name the caller chose (said yes to,<br/>or picked from the matching names read out), or new with an age of 0 to 120 (not in a change or a cancel).<br/>The day must be a date, today or later (no limit), the time one of Fleet's free times.<br/>A reference must be one of the patient's open bookings on the number (in a new booking: one read out, or 'new'). Payment: cash or card.<br/>A booking is updated (tests too) or cancelled only 2 h or more before its visit.</small>"]
+        changing["<b>Changing a detail</b> <small>(<code>change_detail</code>, at any step)</small><br/><small>The changed answer and those that hang on it are cleared and asked again; the rest stays.<br/>Once given again, the change is told first, then the next question (<code>tell_change</code>):<br/>'جی، آپ کا نیا پتہ ... نوٹ کر لیا گیا ہے' · 'جی، دن بدل کر ... کر دیا گیا ہے' · a first answer is never told back.<br/>Number: patient, address and time again (patients and addresses belong to the number). Tests and day stay.<br/>Patient: the tests are checked again for the new patient's gender; in a cancel, the booking is found again.<br/>Address: the time again (free times are per address); a new address also asks its landmark.<br/>Day: the time again.<br/>Tests added or removed (<code>add_tests</code> · <code>remove_test</code>): checked like the first ones, the amount again,<br/>the rest stays; at the read-back it is said again with the new total.</small>"]
+        switching["<b>Switching</b><br/><small>A doctor appointment or another request mid-way keeps this one half done;<br/>it is offered back when the other one is done.<br/>The number, patient and address already given are carried over;<br/>the caller is asked whether to keep them or change them (not after a change that found no booking).<br/>A new booking that turns into a change of an open booking keeps the number and patient;<br/>tests said at the start go to the open booking only if the caller chose to add them there.</small>"]
+        errors["<b>Errors</b><br/><small>Time taken meanwhile: the 2 nearest free times; none left: the team fixes the time.<br/>Fleet down, a new address with no map position, or no time left that day: the team fixes the time.<br/>Saving the address fails: kept in the booking only (<code>lab_failed</code>).<br/>Saving fails: kept for the team, the caller is told the team will call.<br/>LLM fails: a short apology.</small>"]
+        colours["<b>Colours and circles</b><br/><small>green: bot step · blue: data · purple: question<br/>yellow: change or fall back · thick border: the result<br/>a circle with a number: go on in that column</small>"]
+    end
+
+    classDef step fill:#d5e8d4,stroke:#82b366,color:#111
+    classDef data fill:#dae8fc,stroke:#6c8ebf,color:#111
+    classDef decide fill:#e1d5e7,stroke:#9673a6,color:#111
+    classDef change fill:#fff2cc,stroke:#d6b656,color:#111
+    classDef done fill:#d5e8d4,stroke:#2e7d32,stroke-width:2px,color:#111
+    classDef note fill:#dae8fc,stroke:#dae8fc,color:#111
+    classDef focus fill:#fffdf5,stroke:#5b5fd6,stroke-width:2px,color:#111,text-align:left
+    classDef jump fill:#ffffff,stroke:#5b5fd6,stroke-width:2px,color:#5b5fd6
+    class greet,message,bphone,baddress,blandmark,btests,bfee,bamount,bpatient,bask,bnotfound,bopenread,bday,btime step
+    class uphone,upatient,cpatient,ukeep,upick,utests,ufee,uask,cphone,ckeep,cpick,readback,payment,upayment,remark,bye step
+    class bnumber,bmatch,bregister,bopenload,btestlist,bdiscount,bslots,unumber,uload,cnumber,cload,save data
+    class want,bfound,basked,bnewaddress,bopen,bopenwhich,bsuitable,bfleet,ufound,uhas,unone,uwhat,cfound,chas,yes,uchanged,more decide
+    class bclarify,bteam,fix change
+    class done done
+    class b2,b4,u1,u4,c4,again jump
+    class always,tools,checked,changing,switching,errors,colours note
+    class points focus
+    style notes fill:#ffffff,stroke:#cccccc
+    style book fill:#fafbff,stroke:#c9cbe8
+    style update fill:#fafbff,stroke:#c9cbe8
+    style cancel fill:#fafbff,stroke:#c9cbe8
+    style finish fill:#fafbff,stroke:#c9cbe8

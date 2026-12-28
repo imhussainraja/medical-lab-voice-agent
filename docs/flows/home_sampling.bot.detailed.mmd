@@ -1,0 +1,251 @@
+---
+title: Home Sampling · What the bot does, in full detail (new booking, change, cancel; read from its code)
+---
+%% Drawn from the bot's code at commit 4a18e4f plus uncommitted changes (working tree of 2026-12-01);
+%% the patient's open bookings (hopen, hopenread), the number a change or cancel asks, and a test
+%% that adds nothing (hother) added from the working tree of 2026-12-02.
+%% Read only from src/cll_bot/adapters/livekit_agents/ (cll/jobs/home_sampling.py, update_booking.py,
+%% cancel_booking.py, existing.py, shared.py, cll/agent.py, form_agent.py, tools.py, cll/services/),
+%% checked against the scripted calls in tests/. Default adapters: patients, addresses, tests and
+%% bookings in Postgres; free times from Fleet.
+%% Open in https://mermaid.live to see the picture.
+
+flowchart TD
+    start((Start)) --> greet["<b>Bot greets the caller</b><br/><small>fixed Urdu welcome, no LLM · <code>WELCOME</code></small>"]
+    greet --> want{"What does the caller want?"}
+
+    %% ---------- New booking ----------
+    want -->|"New booking: start_home_sampling"| hcarry{"Number given earlier<br/>in this call?"}
+    want -->|"New booking, tests said at once: start_home_sampling(tests), kept for the tests step"| hcarry
+    hcarry -->|No| hphone["<b>Ask the booking's mobile number</b><br/><small>the caller's own number offered · <code>record_phone</code></small>"]
+    hcarry -->|"Yes: taken over"| hkeep["<b>Tell the details taken over, ask keep or change</b><br/><small>number, and patient and address given on it · <code>change_detail</code></small>"]
+    hkeep --> htaken{"What was taken over?"}
+    htaken -->|"Number only"| hload
+    htaken -->|"Number and registered patient, with or without the address"| hopen
+    htaken -->|"Number and a new patient, or patient not asked (no booking to change, tests named)"| haddrq
+    hphone --> hmobile{"A mobile number?<br/>03XXXXXXXXX"}
+    hmobile -.->|"No: asked again"| hphone
+    hmobile -->|Yes| hload["<b>Load the patients and saved addresses on the number</b><br/><small>Postgres <code>patients</code>, <code>patient_addresses</code> · once per number · addresses tried twice</small>"]
+
+    hload --> hnames{"How many patients<br/>on the number?"}
+    hnames -->|"1 to 3"| hreadnames["<b>Read out the names; ask which, or a new patient's name</b><br/><small><code>record_patient</code></small>"]
+    hnames -->|"None, or 4 and more"| haskname["<b>Ask the patient's full name</b><br/><small>names not read out · <code>record_patient</code></small>"]
+    hreadnames --> hisname{"A person's name?"}
+    haskname --> hisname
+    hisname -.->|"No: asked again"| hnames
+    hisname -->|Yes| hreg{"Registered on the number?<br/>full or first name"}
+    hreg -->|"Yes: kept as registered"| hopen
+    hopen{"This patient's open bookings on the number,<br/>visit 2 hours or more away?<br/><small>Postgres <code>workflow_requests</code></small>"}
+    hopen -->|None| haddrq
+    hopen -->|"None, address taken over"| hgender
+    hopen -->|"One or more"| hopenread["<b>Read them all out; ask: change one, or a new booking</b><br/><small>tests named: add them to one, or a new booking for them<br/><code>choose_booking</code> (a reference, or 'new')</small>"]
+    hopenread -->|"choose_booking('new')"| haddrq
+    hopenread -->|"A reference, tests named: the new booking becomes the change, number and patient kept"| htestlook
+    hopenread -->|"A reference, no tests named: the new booking becomes the change"| ushow
+    hreg -->|"No: a new patient"| hnewpat["<b>Ask the new patient's age and gender</b><br/><small><code>record_new_patient</code></small>"]
+    hnewpat --> hageok{"Age 0 to 120 and<br/>male or female?"}
+    hageok -.->|"No: asked again"| hnewpat
+    hageok -->|Yes| haddpat["<b>Register the new patient on the number</b><br/><small>Postgres <code>patients</code> (added_by_bot) · fails or not a mobile: booking goes on</small>"]
+    haddpat --> haddrq
+
+    haddrq{"Saved addresses<br/>on the number?"}
+    haddrq -->|None| hnewaddr["<b>Ask the full address</b><br/><small>house, street, area, city · <code>record_new_address</code></small>"]
+    haddrq -->|"One or more"| hsaved["<b>Read the saved addresses; ask which, or another</b><br/><small><code>choose_saved_address</code> · <code>record_new_address</code></small>"]
+    hsaved -->|choose_saved_address| hsavedok{"One of the<br/>saved addresses?"}
+    hsavedok -.->|"No: asked again"| hsaved
+    hsavedok -->|Yes| hgender
+    hsaved -->|"Another address: record_new_address"| haddrok{"Address 5 characters<br/>or more?"}
+    hnewaddr --> haddrok
+    haddrok -.->|"No: ask the full address"| hnewaddr
+    haddrok -->|Yes| hsaveaddr["<b>Save the new address on the number</b><br/><small>Postgres <code>patient_addresses</code> (added_by_bot, no map position) · fails: booking goes on</small>"]
+    hsaveaddr --> hgender
+
+    hgender{"Tests already chosen that are<br/>not for the patient's gender?"}
+    hgender -->|"Yes: taken off, caller told, yes cleared"| hsaidq
+    hgender -->|No| hsaidq{"Tests said with<br/>the start tool?"}
+    hsaidq -->|Yes| hsaidlook["<b>Look up the tests said with the start tool</b><br/><small>Postgres <code>test</code> · now the patient's gender is known</small>"]
+    hsaidq -->|No| htestsq
+    hsaidlook --> hsaidok{"Each test clear?"}
+    hsaidok -.->|"No: ask which one; add_tests takes the answer"| htestlook
+    hsaidok -->|"Yes: added, or told not done at home or not for this gender"| htestsq
+    htestsq{"Any test chosen?"}
+    htestsq -->|No| htests["<b>Ask which tests to do at home</b><br/><small><code>add_tests</code></small>"]
+    htestsq -->|"Yes: said with the start tool, or a loaded booking's"| hcard
+    htests --> htestlook["<b>Look the test up in the test list</b><br/><small>Postgres <code>test</code> (pg_trgm): rate, fasting, <code>can_add</code>, genders</small>"]
+    htestlook --> hfound{"One clear test?"}
+    hfound -.->|"Not found, several, or 'did you mean': ask; add_tests"| htests
+    hfound -.->|"Already in the booking"| hother["<b>Nothing added: tell why; ask which other test</b><br/><small>the booking has tests · the open step's tools stay · <code>add_tests</code></small>"]
+    hfound -->|Yes| hathome{"Collected at home and for<br/>the patient's gender?"}
+    hathome -.->|"No, no test chosen yet: told (done at a branch / not for this gender); tests asked again"| htests
+    hathome -.->|"No, the booking has tests: told why"| hother
+    hother -.->|"add_tests with the test named"| htestlook
+    hathome -->|"Yes: added, price and fasting told"| hcard
+
+    hcard["<b>Tell the standard fee; ask for a discount card</b><br/><small>sum of the test list's rates · <code>apply_discount</code></small>"]
+    hcard --> hcardq{"Card on the lab's list?"}
+    hcardq -->|"No card ('none', 'nahi')"| hamount
+    hcardq -->|"On the list (the list is empty today)"| hamount
+    hcardq -->|"Not on the list: standard fee, caller told"| hamount["<b>Tell the amount to pay</b><br/><small>total less the card's percent · a rate not a number: the team confirms it</small>"]
+
+    hamount --> hday["<b>Ask the day of the visit</b><br/><small>today to 6 days ahead, not read out · <code>choose_day</code></small>"]
+    hday --> hdayok{"Day in the<br/>next 7 days?"}
+    hdayok -.->|"No: asked again"| hday
+    hdayok -->|Yes| hfree["<b>Free visit times at the address on that day</b><br/><small>Fleet <code>GET /Comunication/timeslots/</code> · only for a saved address with a map position</small>"]
+    hfree --> hfreeq{"Free times known?"}
+    hfreeq -->|"No: new address (no map position), address not saved, or Fleet fails"| hteam["<b>The team will call to fix the time</b><br/><small>time = team</small>"]
+    hfreeq -->|"Yes, but none free"| hnofree["<b>No time free that day: ask for another day</b><br/><small>if they want no other day: goodbye and <code>end_call</code></small>"]
+    hfreeq -->|"Yes, some free"| htime["<b>Tell the free times, first to last; ask which</b><br/><small>2 or fewer are named · <code>choose_time</code></small>"]
+    hnofree -.->|"Another day"| hday
+    hnofree -->|"No other day: end_call"| bye
+    htime --> htimeok{"One of the free times?"}
+    htimeok -.->|"No: the 2 nearest free times told, or asked again"| htime
+    htimeok -->|Yes| readback
+    hteam --> readback
+
+    %% ---------- Change a booking ----------
+    want -->|"Change a booking: start_update_booking(reference)"| ucarry{"Number given earlier<br/>in this call?"}
+    ucarry -->|No| uphone["<b>Ask the number the booking was made on</b><br/><small>the caller's own number offered · <code>record_phone</code></small>"]
+    ucarry -->|"Yes: number taken over, ask keep or change"| ufind
+    uphone --> umobile{"A mobile number?"}
+    umobile -.->|"No: asked again"| uphone
+    umobile -->|Yes| ufind["<b>Find the open home sampling bookings on the number</b><br/><small>Postgres <code>workflow_requests</code> (status open, the bot's own) · store fails: none found</small>"]
+    ufind --> uready{"Any whose visit is<br/>2 hours or more away?"}
+    uready -->|"None: no booking on the number, or all less than 2 hours away"| unone["<b>Tell why no booking can be changed; offer a new booking for the tests</b><br/><small>the next new booking asks no patient</small>"]
+    unone --> unew{"New booking for<br/>the tests?"}
+    unew -->|"Yes, tests named: start_home_sampling(tests), patient not asked"| hcarry
+    unew -->|"Yes, no tests named: start_home_sampling, patient asked"| hcarry
+    unew -->|No| half
+    uready -->|Yes| uref{"Reference said, and it<br/>is one of these?"}
+    uref -->|Yes| ushow
+    uref -->|"No (a reference said: told why not)"| ucount{"How many can<br/>be changed?"}
+    ucount -->|"One: taken"| ushow
+    ucount -->|Several| uchoose["<b>Read the bookings out; ask which</b><br/><small><code>choose_booking</code></small>"]
+    uchoose --> uchooseok{"One of those<br/>references?"}
+    uchooseok -.->|"No: asked again"| uchoose
+    uchooseok -->|Yes| ushow["<b>Tell the booking; ask what to change</b><br/><small>its answers loaded, its yes asked again · <code>add_tests</code> · <code>remove_test</code> · <code>change_detail</code> (phone, patient, address, day, time)</small>"]
+    ushow -->|"add_tests: fee, card, yes and payment asked again"| htestlook
+    ushow -->|remove_test| ulast{"The booking's<br/>last test?"}
+    ulast -.->|"Yes: refused, cancel it instead"| ushow
+    ulast -->|"No: removed; fee, card, yes and payment asked again"| hcard
+    ushow -->|"change_detail: patient"| hload
+    ushow -->|"change_detail: address (and time)"| haddrq
+    ushow -->|"change_detail: day (and time)"| hday
+    ushow -->|"change_detail: time"| hfree
+    ushow -.->|"change_detail: phone"| uphone
+
+    %% ---------- Cancel a booking ----------
+    want -->|"Cancel a booking: start_cancel_booking(reference)"| ccarry{"Number given earlier<br/>in this call?"}
+    ccarry -->|No| cphone["<b>Ask the number the booking was made on</b><br/><small>the caller's own number offered · <code>record_phone</code></small>"]
+    ccarry -->|"Yes: number taken over, ask keep or change"| cfind
+    cphone --> cmobile{"A mobile number?"}
+    cmobile -.->|"No: asked again"| cphone
+    cmobile -->|Yes| cfind["<b>Find the open home sampling bookings on the number</b><br/><small>Postgres <code>workflow_requests</code> (status open, the bot's own) · store fails: none found</small>"]
+    cfind --> cready{"Any whose visit is<br/>2 hours or more away?"}
+    cready -->|"None: no booking on the number, or all less than 2 hours away"| cnone["<b>Tell why no booking can be cancelled</b><br/><small>no new booking offered</small>"]
+    cnone --> half
+    cready -->|Yes| cref{"Reference said, and it<br/>is one of these?"}
+    cref -->|Yes| cread
+    cref -->|"No (a reference said: told why not)"| ccount{"How many can<br/>be cancelled?"}
+    ccount -->|"One: taken"| cread
+    ccount -->|Several| cchoose["<b>Read the bookings out; ask which</b><br/><small><code>choose_booking</code></small>"]
+    cchoose --> cchooseok{"One of those<br/>references?"}
+    cchooseok -.->|"No: asked again"| cchoose
+    cchooseok -->|Yes| cread["<b>Read the booking back; say it cannot be brought back; ask to cancel</b><br/><small>tests, address, day, time · <code>confirm_cancel</code></small>"]
+    cread --> cyes{"Caller says yes<br/>to cancelling?"}
+    cyes -.->|"No words of agreement: asked again"| cread
+    cyes -.->|"change_detail: phone"| cphone
+    cyes -.->|"change_detail: booking (found again)"| cfind
+    cyes -->|"No: stop_request"| dropped
+    cyes -->|"Yes: confirm_cancel"| cdo["<b>Mark the booking cancelled</b><br/><small>Postgres <code>workflow_requests</code> status cancelled (row kept)</small>"]
+    cdo --> cdoneq{"Cancelled?"}
+    cdoneq -->|Yes| ctold["<b>Tell the caller the booking is cancelled</b><br/><small>reference told</small>"]
+    cdoneq -->|"No: store failed"| cfail["<b>Tell the caller the team will call to complete it</b><br/><small>reported to the call log with the reference</small>"]
+    ctold --> half
+    cfail --> half
+
+    %% ---------- Shared: read-back, yes, payment, remark, save ----------
+    readback["<b>Read the booking back; ask to confirm</b><br/><small>tests, amount, address, day, time (no name, no number) · <code>confirm_booking</code></small>"]
+    readback --> confirm{"Caller says yes?"}
+    confirm -.->|"No words of agreement: asked again"| readback
+    confirm -->|"No longer wants it: stop_request"| dropped["<b>Request dropped, nothing saved</b><br/><small><code>stop_request</code></small>"]
+    confirm -->|"Wants a change: change_detail"| correct["<b>Clear the answer and those depending on it; ask again</b><br/><small><code>change_detail</code> · the yes is asked again</small>"]
+    correct -.->|phone| hphone
+    correct -.->|"phone, in a change: the booking found again"| uphone
+    correct -.->|patient| hnames
+    correct -.->|address| haddrq
+    correct -.->|"tests (new booking only)"| htests
+    correct -.->|"card (new booking only)"| hcard
+    correct -.->|day| hday
+    correct -.->|time| hfree
+    correct -.->|"payment (new booking only)"| readback
+    confirm -->|"Yes: confirm_booking"| kindq{"New booking<br/>or a change?"}
+    kindq -->|"New booking"| hpay["<b>Ask how they will pay at the visit: cash or card</b><br/><small><code>choose_payment</code></small>"]
+    hpay --> hremark["<b>Ask for a note for the lab's team</b><br/><small>e.g. a landmark, or none · <code>record_remark</code></small>"]
+    hremark --> recheck
+    kindq -->|Change| utestsq{"Tests differ from the<br/>booking's, payment not asked?"}
+    utestsq -->|Yes| upay["<b>Ask how they will pay at the visit, again</b><br/><small><code>choose_payment</code> · no remark asked</small>"]
+    utestsq -->|No| recheck
+    upay --> recheck
+
+    recheck{"A time chosen in this call?<br/>not the team, not the booking's own"}
+    recheck -->|No| savekind
+    recheck -->|Yes| refree["<b>Ask the free times again</b><br/><small>Fleet <code>GET /Comunication/timeslots/</code></small>"]
+    refree --> stillfree{"Chosen time still free?"}
+    stillfree -->|"Yes, or Fleet fails"| savekind
+    stillfree -->|"Taken meanwhile, others free"| taken["<b>Tell the 2 nearest free times; ask which</b><br/><small>time and the yes cleared · <code>choose_time</code></small>"]
+    stillfree -.->|"Taken meanwhile, none free that day"| hnofree
+    taken -.->|"choose_time, then read back again"| readback
+
+    savekind{"New booking<br/>or a change?"}
+    savekind -->|"New booking"| save["<b>Keep the booking</b><br/><small>Postgres <code>workflow_requests</code> (new row; its id is the reference)</small>"]
+    savekind -->|Change| update["<b>Update the same booking</b><br/><small>Postgres <code>workflow_requests</code> (open row, reference kept)</small>"]
+    save --> savedq{"Saved?"}
+    savedq -->|Yes| booked["<b>Tell the reference</b><br/><small>the staff come at the time, or the team calls to fix it</small>"]
+    savedq -->|"No: store failed"| notsaved["<b>Tell the caller the team will call to complete it</b><br/><small>reported to the call log with the booking</small>"]
+    update --> updatedq{"Changed?"}
+    updatedq -->|Yes| changed["<b>Tell the booking is changed, same reference</b><br/><small>the staff come at the time, or the team calls to fix it</small>"]
+    updatedq -->|"No: store failed"| notchanged["<b>Tell the caller the team will call to complete it</b><br/><small>reported to the call log with the change</small>"]
+    booked --> half
+    notsaved --> half
+    changed --> half
+    notchanged --> half
+    dropped --> half
+
+    %% ---------- End of a request ----------
+    want -->|"Doctor appointment: start_doctor_appointment"| doctor["<b>Doctor appointment</b><br/><small>its own diagram · ends the same way</small>"]
+    doctor --> half
+    half{"Another request<br/>left half done?"}
+    half -->|Yes| offerback["<b>Ask whether to go on with it now</b><br/><small>its start tool resumes it where it stopped</small>"]
+    half -->|No| anything["<b>Ask if they need anything else</b><br/><small>'anything else?'</small>"]
+    offerback --> more{"Anything more?"}
+    anything --> more
+    more -.->|"Yes: a start tool"| want
+    more -->|"No: end_call"| bye["<b>Warm goodbye; the call ends</b><br/><small><code>end_call</code> (hang-up asked once)</small>"]
+    bye --> stop((End))
+
+    subgraph notes ["Notes"]
+        direction TB
+        always["<b>Always offered</b><br/><small><code>start_home_sampling</code> · <code>start_update_booking</code> · <code>start_cancel_booking</code> · <code>start_doctor_appointment</code><br/><code>test_info</code> · <code>stop_request</code> · <code>transfer_to_human</code> · <code>end_call</code><br/>In a request: <code>change_detail</code> once an answer is given; <code>add_tests</code> and <code>remove_test</code> once a test is chosen (new booking and change),<br/>also after the yes: a test added or taken off clears the yes, so the booking is read back again.<br/>Every step's text names <code>test_info</code> for test questions.</small>"]
+        tools["<b>Function tools and their arguments</b><br/><small>start_home_sampling(tests: list) · start_update_booking(reference) · start_cancel_booking(reference)<br/>record_phone(phone) · record_patient(name) · record_new_patient(age: int, gender: male or female)<br/>choose_saved_address(address: saved list) · record_new_address(address)<br/>add_tests(tests: list) · remove_test(test: chosen list) · apply_discount(card) · choose_day(day: 7 dates)<br/>choose_time(time: free times) · confirm_booking(caller_said) · choose_payment(method: cash or card)<br/>record_remark(remark) · choose_booking(reference: listed) · confirm_cancel(caller_said)<br/>change_detail(detail: answers given; new booking: phone, patient, address, tests, card, day, time, payment;<br/>change: phone, patient, address, day, time; cancel: phone, booking) · stop_request(reason) · test_info(test)<br/>transfer_to_human(reason) · end_call(reason)</small>"]
+        skipped["<b>A step already answered is skipped</b><br/><small>Each turn the next step is the first answer missing, in this order: number, patient, address, tests,<br/>card, day, time, yes, payment, remark. Tests said with the start tool wait for the tests step (after the address).<br/>Details taken over and a change's loaded booking skip their steps; after a change only what was cleared is asked again.</small>"]
+        checked["<b>Every value is checked in code</b><br/><small>Number: a mobile, 03 and 11 digits. Name: a person's name. Age 0 to 120, male or female.<br/>Address: 5 characters or more. Test: one match in the test list, collected at home, for the patient's gender.<br/>Day: one of the next 7 days. Time: one of Fleet's free times (else the 2 nearest).<br/>Payment: cash or card. Booking: one of the listed references. A yes: words of agreement.<br/>A step's tool pressed after its step is over is refused. Change or cancel: visit 2 hours or more away<br/>(a time the team fixes counts from the start of its day).</small>"]
+        changing["<b>Changing a detail (change_detail)</b><br/><small>Clears the answer, those depending on it, and the yes:<br/>phone clears patient, address and time (in a change also the booking; in a cancel the booking);<br/>patient clears the new patient's details; address clears time; day clears time.<br/>In a change, any change but phone marks the booking changed (tests only with add_tests or remove_test).<br/>Tests added or taken off (or taken off for the gender) clear the yes; in a change also the card and payment.<br/>A new booking keeps its card when the tests change; the new amount is told.</small>"]
+        switching["<b>Switching</b><br/><small>Another start tool mid-way keeps the request half done; when a request ends, the newest half-done one is offered back.<br/>A new request takes over the last number given in the call, and the patient and address given on that number<br/>(new booking: number, patient, address; change and cancel: number; doctor: number and patient); the caller is asked to keep or change them.<br/>After a change that found no booking, a new booking started next with tests named skips the patient.<br/>The open request's start tool pressed again with nothing new is refused.</small>"]
+        errors["<b>Errors</b><br/><small>Patients or saved addresses fail: none (addresses tried twice); the name and a new address are asked.<br/>Adding a patient or address fails: the booking goes on. Free times fail: the team fixes the time.<br/>Re-check fails: kept anyway. Bookings lookup fails: told no booking on the number.<br/>Save, update or cancel fails: the team will call; reported with the data to the call log.<br/>LLM fails: a short apology. Transfer and hang-up are asked once a call.</small>"]
+        colours["<b>Colours</b><br/><small>green: bot step · blue: data · purple: question<br/>yellow: change or fall back · thick green: the end result</small>"]
+    end
+
+    classDef step fill:#d5e8d4,stroke:#82b366,color:#111
+    classDef data fill:#dae8fc,stroke:#6c8ebf,color:#111
+    classDef decide fill:#e1d5e7,stroke:#9673a6,color:#111
+    classDef change fill:#fff2cc,stroke:#d6b656,color:#111
+    classDef done fill:#d5e8d4,stroke:#2e7d32,stroke-width:2px,color:#111
+    classDef notbuilt fill:#f5f5f5,stroke:#999999,stroke-dasharray:5 5,color:#555
+    classDef note fill:#dae8fc,stroke:#dae8fc,color:#111
+    class greet,hphone,hreadnames,hopenread,haskname,hnewpat,hnewaddr,hsaved,htests,hcard,hamount,hday,htime,uphone,uchoose,ushow,cphone,cchoose,cread,readback,hpay,hremark,upay,doctor,offerback,anything step
+    class hload,hsaidlook,haddpat,hsaveaddr,htestlook,hfree,ufind,cfind,cdo,refree,save,update data
+    class want,hopen,hcarry,hsaidq,hsaidok,htaken,hmobile,hnames,hisname,hreg,hageok,haddrq,hsavedok,haddrok,hgender,htestsq,hfound,hathome,hcardq,hdayok,hfreeq,htimeok,ucarry,umobile,uready,unew,uref,ucount,uchooseok,ulast,ccarry,cmobile,cready,cref,ccount,cchooseok,cyes,cdoneq,confirm,kindq,utestsq,recheck,stillfree,savekind,savedq,updatedq,half,more decide
+    class hkeep,hother,hteam,hnofree,unone,cnone,cfail,dropped,correct,taken,notsaved,notchanged change
+    class booked,changed,ctold,bye done
+    class always,tools,skipped,checked,changing,switching,errors,colours note
+    style notes fill:#ffffff,stroke:#cccccc

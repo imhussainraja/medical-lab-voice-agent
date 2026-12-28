@@ -1,0 +1,36 @@
+# What the lab system holds in scripts/eval_bot.py's runs (adapters/memory/patients.py): the same data
+# every run, nothing written to Postgres. Like the test number 03009999999 (the user gave it) on
+# 2026-12-10: two patients called Usama, and two saved addresses, one in Ichra.
+
+patients:
+  "03009999999":
+    - {first_name: Usama, last_name: Kareem, sex: 1, age_sex: "30 Y(s)/ Male "}
+    - {first_name: Usama, last_name: ".", sex: 1, age_sex: "30 Y(s)/ Male "}
+
+addresses:
+  "03009999999":
+    # no map position: the team fixes the visit time, so the read-back comes right after the day
+    - {id: 1, address: "45 C Block, Sample Colony, Ichra, Lahore"}
+    # with a map position: the free times below are offered
+    - {id: 3, address: "Model Town C Block House No 4", latitude: 31.48, longitude: 74.32}
+
+free_times: ["10:00", "11:30", "17:00"]
+
+# Open bookings, loaded only by the cases that name a group (`bookings:` in a case)
+bookings:
+  # The user's chats of 2026-12-11 met test booking 163 (Usama Kareem, Lipid Profile, Ichra)
+  open_lipid:
+    - reference: "163"
+      workflow: home_sampling
+      data:
+        phone: "03009999999"
+        patient: Usama Kareem
+        patient_details: registered
+        address: {id: 1, text: "45 C Block, Sample Colony, Ichra, Lahore"}
+        tests: [{id: '["217"]', name: Lipid Profile, rate: "2700", genders: "Male,Female"}]
+        card: {card: null, percent: 0}
+        day: "+2"
+        time: team
+        payment: cash
+        remark: null
+        confirmed: g han

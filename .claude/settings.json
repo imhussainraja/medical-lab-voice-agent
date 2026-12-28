@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/ruff check src scripts tests)",
+      "Bash(.venv/Scripts/ruff check src scripts tests --output-format concise)",
+      "Bash(.venv/Scripts/lint-imports)",
+      "mcp__claude-artifacts__guide"
+    ]
+  }
+}

@@ -1,0 +1,139 @@
+---
+title: Doctor Appointment · What the bot does (read from its code, with its tools and data)
+---
+%% Drawn from the bot's code at commit 4a18e4f plus uncommitted changes (working tree, 2026-12-01; the
+%% patient step redrawn 2026-12-03: the name asked and matched, no names read out).
+%% Read only from src/cll_bot/adapters/livekit_agents/ (cll/jobs/doctor/, cll/jobs/shared.py,
+%% cll/agent.py, form_agent.py, tools.py, cll/services/) and checked against tests/unit/test_cll_doctor.py
+%% and tests/unit/test_cll_forms_agent.py. Default adapters: Postgres for doctors, patients and requests.
+%% Open in https://mermaid.live to see the picture.
+
+flowchart TD
+    start((Start)) --> greet["<b>Bot greets the caller</b><br/><small>fixed Urdu welcome, said without the LLM · <code>on_enter</code></small>"]
+    greet --> want{"What does the caller want?"}
+    want -->|start_home_sampling / start_update_booking / start_cancel_booking| other["<b>Home sampling, change or cancel a booking</b><br/><small>its own diagram</small>"]
+    want -->|start_doctor_appointment| resumed{"Doctor request left<br/>half done in this call?"}
+
+    resumed -->|No: a new request| carry{"Number given earlier<br/>in this call?"}
+    resumed -->|Yes: go on with it, nothing carried over| said
+    carry -->|Yes| taken["<b>Take over the number, and the patient given on that number;<br/>ask whether to keep them or change them</b><br/><small>call state <code>given</code> · <code>carried_over</code> · to change: <code>change_detail</code></small>"]
+    carry -->|No| said
+    taken --> said{"Doctor or specialty said<br/>with the start tool?"}
+
+    said -->|Yes| lookup["<b>Look the words up: first as a specialty, then as a doctor</b><br/><small>Postgres <code>doctors</code>: <code>department</code>, <code>doctor_name</code> (pg_trgm)</small>"]
+    said -->|No| specialties
+    lookup --> matched{"What do the words match?"}
+    matched -->|One specialty: if not the one already chosen, branch, doctor and go-ahead cleared| branchdata
+    matched -->|One doctor| onleave
+    matched -->|Probably a specialty: 'do you mean ...?'| specialties
+    matched -->|Unclear, several, or a doctor not sure| specialties
+
+    specialties["<b>Specialties with a doctor not on leave</b><br/><small>Postgres <code>doctors</code>: <code>department</code> · cached for the call</small>"]
+    specialties --> kind["<b>Ask which doctor, by name, or what kind of doctor</b><br/><small><code>choose_specialty</code> · <code>choose_doctor_by_name</code> · specialties given for the tool, not read out</small>"]
+    kind -->|choose_specialty| branchdata
+    kind -->|choose_doctor_by_name| findname["<b>Look the doctor's name up</b><br/><small>Postgres <code>doctors</code>: <code>doctor_name</code> (pg_trgm), on leave too</small>"]
+    findname --> named{"Name matches<br/>one doctor?"}
+    named -->|One doctor| onleave{"Doctor on leave?"}
+    named -->|None found| askagain["<b>Say no such doctor, or ask 'which one?' or 'do you mean ...?'</b><br/><small>the same tools stay offered · <code>choose_doctor_by_name</code> with the full name</small>"]
+    named -->|Could be several| askagain
+    named -->|Not sure| askagain
+    askagain -.-> kind
+    onleave -->|Yes| away["<b>Tell the caller the doctor is on leave;<br/>ask for another doctor or specialty</b><br/><small>specialty, branch, doctor and go-ahead cleared · the specialty step is offered again</small>"]
+    away -.-> specialties
+    onleave -->|No| bydata["<b>Take the doctor's specialty and branch from the data</b><br/><small>branch and doctor steps skipped · another doctor than the one chosen before:<br/>specialty, branch, doctor and go-ahead cleared first, so the go-ahead is asked again</small>"]
+    bydata --> facts
+
+    branchdata["<b>Branches with a doctor of that specialty not on leave</b><br/><small>Postgres <code>doctors</code>: <code>area</code></small>"]
+    branchdata --> branches{"How many branches?"}
+    branches -->|None| nonenow["<b>Say no doctor of that specialty is available now</b><br/><small>the specialty is cleared</small>"]
+    nonenow -.-> specialties
+    branches -->|Several| askbranch["<b>Read out the branches, ask which one suits the caller</b><br/><small><code>choose_branch</code></small>"]
+    branches -->|One: taken without asking| doctordata
+    askbranch --> doctordata
+
+    doctordata["<b>Doctors of that specialty at that branch, not on leave, with fees</b><br/><small>Postgres <code>doctors</code>: <code>doctor_name</code>, <code>fee</code></small>"]
+    doctordata --> doctors{"How many doctors?"}
+    doctors -->|None| nonefree["<b>Say no doctor of that specialty is free at that branch</b><br/><small>specialty and branch are cleared</small>"]
+    nonefree -.-> specialties
+    doctors -->|Several| askdoctor["<b>Read out the first 3 doctors with fees, say how many more;<br/>ask which one</b><br/><small><code>choose_doctor</code> · the rest read out only if the caller asks</small>"]
+    doctors -->|One: taken without asking| facts
+    askdoctor --> facts
+
+    facts["<b>The doctor's details</b><br/><small>Postgres <code>doctors</code>: designation, appointment type, fee, days, timing, area, address</small>"]
+    facts --> details["<b>Tell the doctor's details and fee; ask whether to go ahead</b><br/><small><code>confirm_doctor</code> · days and timing in Urdu, with صبح / دوپہر / شام / رات</small>"]
+    details --> agrees{"Caller agrees<br/>to go ahead?"}
+    agrees -->|No words given| details
+    agrees -->|Another doctor, branch or specialty| changedoc["<b>Change the specialty, branch or doctor</b><br/><small><code>change_detail</code> clears it and the answers after it</small>"]
+    changedoc -. specialty .-> specialties
+    changedoc -. branch .-> branchdata
+    changedoc -. doctor .-> doctordata
+    agrees -->|Does not want it: stop_request| waiting
+    agrees -->|Yes, in any words: confirm_doctor| hasphone{"Number taken over<br/>from earlier?"}
+
+    hasphone -->|No| phone["<b>Ask a mobile number for the booking;<br/>offer the number the caller is calling from</b><br/><small><code>record_phone</code></small>"]
+    hasphone -->|Yes| haspatient{"Patient taken over<br/>with it?"}
+    haspatient -->|No| names
+    haspatient -->|Yes| save
+    phone --> mobile{"A mobile number?"}
+    mobile -->|No| phone
+    mobile -->|Yes| names
+
+    names["<b>Names registered on the booking's number</b><br/><small>Postgres <code>patients</code> · cached per number</small>"]
+    names --> askname["<b>Ask the patient's full name</b><br/><small><code>record_patient</code> · no names read out or told to the LLM</small>"]
+    askname --> isname{"A person's name?"}
+    isname -. No: ask the full name again .-> askname
+    isname -->|Yes| registered{"Does the name match?<br/><small><code>match_name</code></small>"}
+    registered -->|"The full name, and no other name matches"| save
+    registered -->|"Matches, not fully or more than one"| pask["<b>Ask which matching name it is</b><br/><small>only the matching names read out (<code>patient_guess</code>)<br/>one: <code>is_it_for</code>, <code>confirm_patient</code>(yes or no) · several: <code>which_of</code>, <code>choose_patient</code>(a name or 'none')</small>"]
+    pask --> pasked{"One of them?"}
+    pasked -->|Yes| save
+    pasked -->|No| newpatient
+    registered -->|None| newpatient["<b>Not on the number: a new patient's age and gender, or the name again</b><br/><small><code>NOT_ON_NUMBER</code> · <code>record_new_patient</code> · another name: <code>record_patient</code></small>"]
+    newpatient -. "Another name: record_patient" .-> registered
+    newpatient --> valid{"Age 0 to 120 and<br/>male or female?"}
+    valid -->|No| newpatient
+    valid -->|Yes| addpatient["<b>Register the new patient on the booking's number</b><br/><small>Postgres <code>patients</code> (<code>added_by_bot</code>)</small>"]
+    addpatient --> save
+
+    save["<b>Keep the appointment request</b><br/><small>Postgres <code>workflow_requests</code> · reference = the row id</small>"]
+    save --> saved{"Saved?"}
+    saved -->|Yes| passed["<b>Tell the reference: the team will call the number to fix the time;<br/>give the branch address</b><br/><small>no appointment time is booked</small>"]
+    saved -->|No| notsaved["<b>Say sorry, not saved now: the team will call to fix it</b><br/><small>the request is reported (<code>lab_failed</code>) for the call log</small>"]
+    passed --> waiting
+    notsaved --> waiting
+    other --> waiting
+
+    waiting{"Another request left<br/>half done in this call?"}
+    waiting -->|Yes| offerback["<b>Offer to go on with the newest half-done request</b><br/><small>its start tool</small>"]
+    waiting -->|No| anyelse["<b>Ask if they need anything else</b><br/><small>the start tools · <code>end_call</code></small>"]
+    offerback -. Goes on: its start tool .-> want
+    offerback --> anyelse
+    anyelse -. Another request .-> want
+    anyelse -->|Done: end_call| goodbye["<b>Thank the caller warmly and say goodbye</b><br/><small><code>end_call</code> asks for the hangup (once a call)</small>"]
+    goodbye --> stop((End))
+
+    subgraph notes ["Notes"]
+        direction TB
+        always["<b>Always offered</b><br/><small><code>test_info</code> · <code>stop_request</code> · <code>transfer_to_human</code> · <code>end_call</code><br/>the four start tools: <code>start_home_sampling</code> · <code>start_update_booking</code> · <code>start_cancel_booking</code> · <code>start_doctor_appointment</code><br/><code>change_detail</code> once an answer is given (specialty, branch, doctor, phone, patient)<br/>Besides these, only the current step's tools. The doctor job has no lasting tools.</small>"]
+        tools["<b>Function tools and their arguments</b><br/><small><code>start_doctor_appointment(doctor_or_specialty)</code> · <code>choose_specialty(specialty)</code> · <code>choose_doctor_by_name(name)</code><br/><code>choose_branch(branch)</code> · <code>choose_doctor(doctor)</code> · <code>confirm_doctor(caller_said)</code><br/><code>record_phone(phone)</code> · <code>record_patient(name)</code> · <code>confirm_patient(answer)</code> · <code>choose_patient(name)</code> · <code>record_new_patient(age, gender)</code><br/><code>change_detail(detail)</code> · <code>stop_request(reason)</code> · <code>test_info(test)</code> · <code>transfer_to_human(reason)</code> · <code>end_call(reason)</code></small>"]
+        checked["<b>Every value is checked in code</b><br/><small>Specialty, branch and doctor: one of the listed ones (doctors on leave left out).<br/>A named doctor is looked up; one on leave is refused. <code>confirm_doctor</code> needs the caller's words.<br/>The number must be a mobile (03, 11 digits). The name must have a letter and no brackets.<br/>Registered: the full name or its first name, case aside. Age 0 to 120, gender male or female.<br/>A step's tool pressed after its step is over is refused (stale).</small>"]
+        changing["<b>Changing a detail</b><br/><small><code>change_detail</code>: specialty clears branch, doctor and the go-ahead; branch clears doctor and the go-ahead;<br/>doctor clears the go-ahead; phone clears the patient; the go-ahead cannot be chosen.<br/>The first missing answer is then asked again. The job clears the same way by itself (<code>_clear</code>):<br/>a doctor on leave, another doctor by name, or another specialty said with the start tool.</small>"]
+        switching["<b>Switching</b><br/><small>Another request asked mid-way keeps this one half done ('kept for later');<br/>it is offered back when the other one ends. A new request takes the call's last number,<br/>and the patient given on that number (home sampling also the address), and asks keep or change.<br/>A resumed request goes on from its first missing answer, nothing carried over.<br/><code>start_doctor_appointment</code> pressed again while open, with nothing said: refused.</small>"]
+        errors["<b>Errors</b><br/><small>Patients on the number fail: no names, the name matches none and a new patient is asked.<br/>Registering a new patient fails: the booking goes on (<code>lab_failed</code>).<br/>Saving fails: sorry, the team calls (<code>lab_failed</code>). Doctors data fails: no fallback in code.<br/>LLM or a turn fails: a short apology when nothing was said.<br/><code>transfer_to_human</code> and <code>end_call</code>: once a call; nothing after the hangup.</small>"]
+        colours["<b>Colours</b><br/><small>green: bot step · blue: data · purple: question<br/>yellow: change or fall back · thick border: end result</small>"]
+    end
+
+    classDef step fill:#d5e8d4,stroke:#82b366,color:#111
+    classDef data fill:#dae8fc,stroke:#6c8ebf,color:#111
+    classDef decide fill:#e1d5e7,stroke:#9673a6,color:#111
+    classDef change fill:#fff2cc,stroke:#d6b656,color:#111
+    classDef done fill:#d5e8d4,stroke:#2e7d32,stroke-width:2px,color:#111
+    classDef notbuilt fill:#f5f5f5,stroke:#999999,stroke-dasharray:5 5,color:#555
+    classDef note fill:#dae8fc,stroke:#dae8fc,color:#111
+    class greet,other,taken,kind,bydata,askbranch,askdoctor,details,phone,askname,pask,newpatient,offerback,anyelse step
+    class lookup,specialties,findname,branchdata,doctordata,facts,names,addpatient,save data
+    class want,resumed,carry,said,matched,named,onleave,branches,doctors,agrees,hasphone,haspatient,mobile,isname,registered,pasked,valid,saved,waiting decide
+    class askagain,away,nonenow,nonefree,changedoc,notsaved change
+    class passed,goodbye done
+    class always,tools,checked,changing,switching,errors,colours note
+    style notes fill:#ffffff,stroke:#cccccc
